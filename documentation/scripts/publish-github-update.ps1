@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)]
     [int]$VersionCode,
 
@@ -78,7 +78,8 @@ $manifestObj = [ordered]@{
     published_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
 }
 $manifestPath = Join-Path $projectRoot "updates\latest.json"
-$manifestObj | ConvertTo-Json -Depth 4 | Set-Content -Path $manifestPath -Encoding UTF8
+$jsonText = ($manifestObj | ConvertTo-Json -Depth 4) + "`n"
+[System.IO.File]::WriteAllText($manifestPath, $jsonText, [System.Text.UTF8Encoding]::new($false))
 
 # 4. Commit + Push a GitHub
 Set-Location $projectRoot
