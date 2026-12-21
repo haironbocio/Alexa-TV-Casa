@@ -67,6 +67,31 @@ class MediaControlController(context: Context) {
         }
     }
 
+    /**
+     * Detiene o pausa únicamente sesiones que estén reproduciendo activamente
+     * antes de cerrar una aplicación, sin reanudar nada accidentalmente.
+     */
+    fun pauseActivePlayback(targetPackage: String? = null): Boolean {
+        val manager = mediaSessionManager ?: return false
+        val component = TvMediaNotificationListenerService.componentName(appContext)
+        val controllers = runCatching { manager.getActiveSessions(component) }.getOrNull() ?: return false
+        var stoppedAny = false
+
+        for (controller in controllers) {
+            if (!targetPackage.isNullOrBlank() && controller.packageName != targetPackage) {
+                continue
+            }
+            val state = controller.playbackState?.state
+            if (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING) {
+                runCatching {
+                    controller.transportControls.pause()
+                    stoppedAny = true
+                }
+            }
+        }
+        return stoppedAny
+    }
+
     private fun tryControlViaMediaSession(): CommandExecutionResult? {
         val manager = mediaSessionManager ?: return null
         val component = TvMediaNotificationListenerService.componentName(appContext)

@@ -19,7 +19,32 @@
             "pon {app} en el televisor",
             "inicia {app}",
             "quiero ver {app}",
-            "lanza {app}"
+            "lanza {app}",
+            "entra a {app}"
+          ]
+        },
+        {
+          "name": "CloseAppIntent",
+          "slots": [
+            {
+              "name": "app",
+              "type": "APP_NAME"
+            },
+            {
+              "name": "closeScope",
+              "type": "CLOSE_SCOPE"
+            }
+          ],
+          "samples": [
+            "cierra {app}",
+            "cierra {app} en el televisor",
+            "sal de {app}",
+            "salir de {app}",
+            "quita {app}",
+            "cierra {closeScope}",
+            "sal de {closeScope}",
+            "cerrar {closeScope}",
+            "limpia {closeScope}"
           ]
         },
         {
@@ -161,6 +186,130 @@
               "name": {
                 "value": "spotify",
                 "synonyms": ["música", "musica"]
+              }
+            },
+            {
+              "id": "KODI",
+              "name": {
+                "value": "kodi",
+                "synonyms": ["cody", "codi"]
+              }
+            },
+            {
+              "id": "CHROME",
+              "name": {
+                "value": "chrome",
+                "synonyms": ["google chrome", "navegador", "internet"]
+              }
+            },
+            {
+              "id": "HBO_MAX",
+              "name": {
+                "value": "max",
+                "synonyms": ["hbo", "hbo max"]
+              }
+            },
+            {
+              "id": "TWITCH",
+              "name": {
+                "value": "twitch",
+                "synonyms": ["tuich"]
+              }
+            },
+            {
+              "id": "PLUTO_TV",
+              "name": {
+                "value": "pluto tv",
+                "synonyms": ["pluto"]
+              }
+            },
+            {
+              "id": "VIX",
+              "name": {
+                "value": "vix",
+                "synonyms": ["bix"]
+              }
+            },
+            {
+              "id": "VLC",
+              "name": {
+                "value": "vlc",
+                "synonyms": ["reproductor vlc"]
+              }
+            },
+            {
+              "id": "PARAMOUNT",
+              "name": {
+                "value": "paramount plus",
+                "synonyms": ["paramount"]
+              }
+            },
+            {
+              "id": "CRUNCHYROLL",
+              "name": {
+                "value": "crunchyroll",
+                "synonyms": ["crunchy", "anime"]
+              }
+            },
+            {
+              "id": "PLEX",
+              "name": {
+                "value": "plex",
+                "synonyms": []
+              }
+            },
+            {
+              "id": "TIKTOK",
+              "name": {
+                "value": "tiktok",
+                "synonyms": ["tik tok"]
+              }
+            },
+            {
+              "id": "MAGIS_TV",
+              "name": {
+                "value": "magis tv",
+                "synonyms": ["magis", "magistv", "majis"]
+              }
+            },
+            {
+              "id": "AIRSCREEN",
+              "name": {
+                "value": "airscreen",
+                "synonyms": ["air screen", "espejo"]
+              }
+            },
+            {
+              "id": "YOUTV",
+              "name": {
+                "value": "youtv",
+                "synonyms": ["you tv"]
+              }
+            },
+            {
+              "id": "ZAPPTV",
+              "name": {
+                "value": "zapptv",
+                "synonyms": ["zapp tv", "sap tv"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CLOSE_SCOPE",
+          "values": [
+            {
+              "id": "CURRENT",
+              "name": {
+                "value": "la aplicación",
+                "synonyms": ["la app", "esta aplicación", "esta app", "esto", "la pantalla actual", "el programa"]
+              }
+            },
+            {
+              "id": "ALL",
+              "name": {
+                "value": "todas las aplicaciones",
+                "synonyms": ["todas las apps", "todas", "todo", "la memoria"]
               }
             }
           ]

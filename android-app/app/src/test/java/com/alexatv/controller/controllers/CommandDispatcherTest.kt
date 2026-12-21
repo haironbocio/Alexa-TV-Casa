@@ -31,6 +31,26 @@ class CommandDispatcherTest {
             return ok(slot.command.name)
         }
 
+        override fun launchAppByName(appName: String, fromBackground: Boolean): CommandExecutionResult {
+            calls += "launchAppByName:$appName:bg=$fromBackground"
+            return ok("OPEN_APP")
+        }
+
+        override fun closeCurrentApp(fromBackground: Boolean): CommandExecutionResult {
+            calls += "closeCurrentApp:bg=$fromBackground"
+            return ok("CLOSE_CURRENT_APP")
+        }
+
+        override fun closeAppByName(appName: String, fromBackground: Boolean): CommandExecutionResult {
+            calls += "closeAppByName:$appName:bg=$fromBackground"
+            return ok("CLOSE_APP")
+        }
+
+        override fun closeAllApps(fromBackground: Boolean): CommandExecutionResult {
+            calls += "closeAllApps:bg=$fromBackground"
+            return ok("CLOSE_ALL_APPS")
+        }
+
         override fun goHome(fromBackground: Boolean): CommandExecutionResult {
             calls += "goHome:bg=$fromBackground"
             return ok("GO_HOME")
@@ -96,14 +116,19 @@ class CommandDispatcherTest {
         val stateStore = ControllerStateStore()
         val dispatcher = CommandDispatcher(handlers, stateStore)
 
-        assertEquals(18, TvCommand.entries.size)
+        assertEquals(22, TvCommand.entries.size)
 
         TvCommand.entries.forEachIndexed { index, cmd ->
             val result = dispatcher.dispatch(
                 request = IncomingCommandRequest(
                     commandId = "cmd-$index",
                     command = cmd.name,
-                    source = "UnitTest"
+                    source = "UnitTest",
+                    payload = if (cmd == TvCommand.OPEN_APP || cmd == TvCommand.CLOSE_APP) {
+                        mapOf("app_name" to "kodi")
+                    } else {
+                        emptyMap()
+                    }
                 ),
                 fromBackground = true
             )
@@ -111,8 +136,8 @@ class CommandDispatcherTest {
             assertEquals(CommandStatus.OK, result.status)
         }
 
-        assertEquals(18, handlers.calls.size)
-        assertEquals(18, stateStore.commandLogs.value.size)
+        assertEquals(22, handlers.calls.size)
+        assertEquals(22, stateStore.commandLogs.value.size)
     }
 
     @Test

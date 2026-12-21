@@ -286,3 +286,59 @@ def test_alexa_end_to_end_intents_with_live_tvbox_websocket(tmp_path: Path):
             )
             assert cmd == "PLAY_PAUSE"
             assert "Reproducción pausada." in body["response"]["outputSpeech"]["ssml"]
+
+            # LaunchAppIntent dinámico -> OPEN_APP (Kodi)
+            cmd, code, body = invoke_alexa_and_ack(
+                build_alexa_envelope(
+                    intent_name="LaunchAppIntent",
+                    slots=make_slot("app", "kodi", "KODI"),
+                    session_new=True,
+                ),
+                "OK",
+                True,
+                "Abriendo Kodi en el televisor",
+            )
+            assert cmd == "OPEN_APP"
+            assert "Abriendo Kodi en el televisor." in body["response"]["outputSpeech"]["ssml"]
+
+            # CloseAppIntent específico -> CLOSE_APP (YouTube)
+            cmd, code, body = invoke_alexa_and_ack(
+                build_alexa_envelope(
+                    intent_name="CloseAppIntent",
+                    slots=make_slot("app", "youtube", "YOUTUBE"),
+                    session_new=True,
+                ),
+                "OK",
+                True,
+                "Cerrando YouTube en el televisor",
+            )
+            assert cmd == "CLOSE_APP"
+            assert "Cerrando YouTube en el televisor." in body["response"]["outputSpeech"]["ssml"]
+
+            # CloseAppIntent actual -> CLOSE_CURRENT_APP
+            cmd, code, body = invoke_alexa_and_ack(
+                build_alexa_envelope(
+                    intent_name="CloseAppIntent",
+                    slots=make_slot("closeScope", "la aplicación", "CURRENT"),
+                    session_new=True,
+                ),
+                "OK",
+                True,
+                "Cerrando la aplicación actual",
+            )
+            assert cmd == "CLOSE_CURRENT_APP"
+            assert "Cerrando la aplicación actual." in body["response"]["outputSpeech"]["ssml"]
+
+            # CloseAppIntent todas -> CLOSE_ALL_APPS
+            cmd, code, body = invoke_alexa_and_ack(
+                build_alexa_envelope(
+                    intent_name="CloseAppIntent",
+                    slots=make_slot("closeScope", "todas las aplicaciones", "ALL"),
+                    session_new=True,
+                ),
+                "OK",
+                True,
+                "Cerrando las aplicaciones abiertas en el televisor",
+            )
+            assert cmd == "CLOSE_ALL_APPS"
+            assert "Cerrando las aplicaciones abiertas en el televisor." in body["response"]["outputSpeech"]["ssml"]

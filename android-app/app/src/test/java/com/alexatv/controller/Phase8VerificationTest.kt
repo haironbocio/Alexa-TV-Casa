@@ -52,6 +52,18 @@ class Phase8VerificationTest {
             )
         }
 
+        override fun launchAppByName(appName: String, fromBackground: Boolean) =
+            CommandExecutionResult("OPEN_APP", CommandStatus.OK, "Abriendo $appName")
+
+        override fun closeCurrentApp(fromBackground: Boolean) =
+            CommandExecutionResult("CLOSE_CURRENT_APP", CommandStatus.OK, "Cerrando app actual")
+
+        override fun closeAppByName(appName: String, fromBackground: Boolean) =
+            CommandExecutionResult("CLOSE_APP", CommandStatus.OK, "Cerrando $appName")
+
+        override fun closeAllApps(fromBackground: Boolean) =
+            CommandExecutionResult("CLOSE_ALL_APPS", CommandStatus.OK, "Cerrando todas las apps")
+
         override fun goHome(fromBackground: Boolean) =
             CommandExecutionResult("GO_HOME", CommandStatus.OK, "Volviendo al inicio")
 

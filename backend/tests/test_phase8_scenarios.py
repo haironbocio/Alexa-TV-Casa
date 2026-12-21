@@ -33,7 +33,7 @@ def test_all_18_commands_roundtrip_and_logs(tmp_path: Path):
         ).json()
         token = reg["device_token"]
 
-        assert len(list(TvCommand)) == 18
+        assert len(list(TvCommand)) == 22
 
         with client.websocket_connect(
             "/ws/device/tvr3-phase8",

@@ -23,7 +23,11 @@ enum class TvCommand(val displayName: String) {
     NAVIGATE_LEFT("Navegar izquierda"),
     NAVIGATE_RIGHT("Navegar derecha"),
     SELECT("Seleccionar (OK)"),
-    POWER_OFF("Suspender / Apagar");
+    POWER_OFF("Suspender / Apagar"),
+    OPEN_APP("Abrir aplicación por nombre"),
+    CLOSE_CURRENT_APP("Cerrar app actual"),
+    CLOSE_APP("Cerrar aplicación específica"),
+    CLOSE_ALL_APPS("Cerrar todas las apps");
 
     companion object {
         fun fromWireName(raw: String): TvCommand? =
@@ -75,6 +79,51 @@ enum class AppSlot(
             "com.spotify.tv.android",
             "com.spotify.music"
         )
+    ),
+    KODI(
+        displayName = "Kodi",
+        command = TvCommand.OPEN_APP,
+        defaultCandidatePackages = listOf("org.xbmc.kodi")
+    ),
+    CHROME(
+        displayName = "Chrome",
+        command = TvCommand.OPEN_APP,
+        defaultCandidatePackages = listOf("com.android.chrome")
+    ),
+    HBO_MAX(
+        displayName = "Max (HBO)",
+        command = TvCommand.OPEN_APP,
+        defaultCandidatePackages = listOf("com.wbd.stream", "com.hbo.hbonow")
+    ),
+    TWITCH(
+        displayName = "Twitch",
+        command = TvCommand.OPEN_APP,
+        defaultCandidatePackages = listOf("tv.twitch.android.app")
+    ),
+    PLUTO_TV(
+        displayName = "Pluto TV",
+        command = TvCommand.OPEN_APP,
+        defaultCandidatePackages = listOf("tv.pluto.android")
+    ),
+    MAGIS_TV(
+        displayName = "Magis TV",
+        command = TvCommand.OPEN_APP,
+        defaultCandidatePackages = listOf("com.android.mgstv", "com.magistv.app")
+    ),
+    AIRSCREEN(
+        displayName = "AirScreen",
+        command = TvCommand.OPEN_APP,
+        defaultCandidatePackages = listOf("com.ionitech.airscreen")
+    ),
+    YOUTV(
+        displayName = "YouTV",
+        command = TvCommand.OPEN_APP,
+        defaultCandidatePackages = listOf("com.tvcode.youtv")
+    ),
+    ZAPPTV(
+        displayName = "ZappTV",
+        command = TvCommand.OPEN_APP,
+        defaultCandidatePackages = listOf("com.yyt.zapptv")
     )
 }
 

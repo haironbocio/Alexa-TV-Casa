@@ -40,7 +40,13 @@ class TvAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // No realizamos procesamiento pesado en eventos para mantener fluidez en TV Box de 1-2 GB RAM.
+        // Rastreamos livianamente la última app activa en pantalla para soportar CLOSE_CURRENT_APP
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val pkg = event.packageName?.toString()?.trim().orEmpty()
+            if (pkg.isNotEmpty() && !IGNORED_PACKAGES.contains(pkg) && !pkg.contains("launcher")) {
+                lastForegroundPackage = pkg
+            }
+        }
     }
 
     override fun onInterrupt() {
@@ -237,9 +243,19 @@ class TvAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "TvAccessibilityService"
+        private val IGNORED_PACKAGES = setOf(
+            "com.alexatv.controller",
+            "com.android.systemui",
+            "android",
+            "com.google.android.inputmethod.latin"
+        )
 
         @Volatile
         private var instanceRef: WeakReference<TvAccessibilityService>? = null
+
+        @Volatile
+        var lastForegroundPackage: String? = null
+            private set
 
         private val _isConnected = MutableStateFlow(false)
         val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()

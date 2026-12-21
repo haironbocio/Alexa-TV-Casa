@@ -24,6 +24,10 @@ class TvCommand(str, Enum):
     NAVIGATE_RIGHT = "NAVIGATE_RIGHT"
     SELECT = "SELECT"
     POWER_OFF = "POWER_OFF"
+    OPEN_APP = "OPEN_APP"
+    CLOSE_CURRENT_APP = "CLOSE_CURRENT_APP"
+    CLOSE_APP = "CLOSE_APP"
+    CLOSE_ALL_APPS = "CLOSE_ALL_APPS"
 
 
 class DeviceRegisterRequest(BaseModel):

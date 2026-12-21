@@ -31,6 +31,9 @@
     <!-- Instalación de actualizaciones APK verificadas con confirmación del usuario -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- API pública para cerrar procesos en segundo plano tras salir al inicio -->
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
+
     <!-- Visibilidad de aplicaciones instaladas en Android 11+ (API 30+) -->
     <queries>
         <intent>

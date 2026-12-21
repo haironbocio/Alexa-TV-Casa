@@ -16,7 +16,7 @@ from ask_sdk_model import Response, Slot
 
 logger = logging.getLogger(__name__)
 
-CommandBridge = Callable[[str, str], dict[str, Any]]
+CommandBridge = Callable[[str, str, dict[str, str] | None], dict[str, Any]]
 
 
 class UnauthorizedSkillRequestError(PermissionError):
@@ -67,6 +67,24 @@ APP_SLOT_TO_COMMAND: dict[str, tuple[str, str]] = {
     "AMAZON PRIME": ("OPEN_PRIME_VIDEO", "Abriendo Prime Video en el televisor."),
     "PRIME": ("OPEN_PRIME_VIDEO", "Abriendo Prime Video en el televisor."),
     "SPOTIFY": ("OPEN_SPOTIFY", "Abriendo Spotify en el televisor."),
+}
+
+DYNAMIC_APP_LABELS: dict[str, str] = {
+    "KODI": "Kodi",
+    "CHROME": "Chrome",
+    "HBO_MAX": "Max",
+    "TWITCH": "Twitch",
+    "PLUTO_TV": "Pluto TV",
+    "VIX": "ViX",
+    "VLC": "VLC",
+    "PARAMOUNT": "Paramount Plus",
+    "CRUNCHYROLL": "Crunchyroll",
+    "PLEX": "Plex",
+    "TIKTOK": "TikTok",
+    "MAGIS_TV": "Magis TV",
+    "AIRSCREEN": "AirScreen",
+    "YOUTV": "YouTV",
+    "ZAPPTV": "ZappTV",
 }
 
 NAV_SLOT_TO_COMMAND: dict[str, tuple[str, str]] = {
@@ -123,7 +141,14 @@ def build_speech_for_result(result: dict[str, Any], default_success_speech: str)
     if result.get("success"):
         status = str(result.get("status", "OK")).upper()
         command = str(result.get("command", "")).upper()
-        if status == "OK" and command in {"MUTE", "PLAY_PAUSE"}:
+        if status == "OK" and command in {
+            "MUTE",
+            "PLAY_PAUSE",
+            "OPEN_APP",
+            "CLOSE_APP",
+            "CLOSE_CURRENT_APP",
+            "CLOSE_ALL_APPS",
+        }:
             real_msg = str(result.get("message", "")).strip()
             if real_msg:
                 return real_msg if real_msg.endswith(".") else f"{real_msg}."
@@ -153,8 +178,6 @@ def _should_keep_session_open(handler_input: HandlerInput, force_keep: bool = Fa
     session = getattr(handler_input.request_envelope, "session", None)
     if session is None:
         return False
-    # Si la sesión ya estaba abierta (ej. "Alexa, abre mi tele" -> "sube" -> "selecciona"),
-    # mantenemos el micrófono listo para encadenar comandos como un mando a distancia.
     return not bool(getattr(session, "new", True))
 
 
@@ -202,7 +225,7 @@ class LaunchRequestHandler(AbstractRequestHandler):
     def handle(self, handler_input: HandlerInput) -> Response:
         speech = (
             "Control del televisor listo. Puedes decir: abre YouTube, "
-            "sube el volumen, baja, selecciona o vuelve al inicio."
+            "pon Kodi, cierra la aplicación, sube el volumen o vuelve al inicio."
         )
         return (
             handler_input.response_builder.speak(speech)
@@ -220,18 +243,57 @@ class LaunchAppIntentHandler(AbstractRequestHandler):
 
     def handle(self, handler_input: HandlerInput) -> Response:
         slots = handler_input.request_envelope.request.intent.slots or {}
-        app_id = resolve_slot_canonical_id(slots.get("app"))
+        app_slot = slots.get("app")
+        app_id = resolve_slot_canonical_id(app_slot)
+        raw_spoken = (getattr(app_slot, "value", None) or "").strip()
+
         mapped = APP_SLOT_TO_COMMAND.get(app_id or "")
-        if mapped is None:
+        if mapped is not None:
+            command, success_speech = mapped
+            result = self.dispatch_command(command, "Alexa", None)
+            speech = build_speech_for_result(result, success_speech)
+            return _reply(handler_input, speech, keep_open=_should_keep_session_open(handler_input))
+
+        query_name = DYNAMIC_APP_LABELS.get(app_id or "", raw_spoken or (app_id or ""))
+        if not query_name:
             return _reply(
                 handler_input,
-                "No reconocí esa aplicación. Puedo abrir YouTube, Netflix, Disney Plus, Prime Video o Spotify.",
+                "No escuché qué aplicación abrir. Puedes decir YouTube, Netflix, Disney Plus, Prime Video, Kodi, Chrome o Magis TV.",
                 keep_open=True,
             )
 
-        command, success_speech = mapped
-        result = self.dispatch_command(command, "Alexa")
-        speech = build_speech_for_result(result, success_speech)
+        result = self.dispatch_command("OPEN_APP", "Alexa", {"app_name": query_name})
+        speech = build_speech_for_result(result, f"Abriendo {query_name} en el televisor.")
+        return _reply(handler_input, speech, keep_open=_should_keep_session_open(handler_input))
+
+
+class CloseAppIntentHandler(AbstractRequestHandler):
+    def __init__(self, dispatch_command: CommandBridge) -> None:
+        self.dispatch_command = dispatch_command
+
+    def can_handle(self, handler_input: HandlerInput) -> bool:
+        return is_intent_name("CloseAppIntent")(handler_input)
+
+    def handle(self, handler_input: HandlerInput) -> Response:
+        slots = handler_input.request_envelope.request.intent.slots or {}
+        scope_id = resolve_slot_canonical_id(slots.get("closeScope"))
+        app_slot = slots.get("app")
+        app_id = resolve_slot_canonical_id(app_slot)
+        raw_spoken = (getattr(app_slot, "value", None) or "").strip()
+
+        if scope_id in {"ALL", "TODAS", "TODO", "TODAS LAS APPS", "TODAS LAS APLICACIONES"}:
+            result = self.dispatch_command("CLOSE_ALL_APPS", "Alexa", None)
+            speech = build_speech_for_result(result, "Cerrando las aplicaciones abiertas en el televisor.")
+            return _reply(handler_input, speech, keep_open=_should_keep_session_open(handler_input))
+
+        if app_id or raw_spoken:
+            query_name = DYNAMIC_APP_LABELS.get(app_id or "", raw_spoken or (app_id or ""))
+            result = self.dispatch_command("CLOSE_APP", "Alexa", {"app_name": query_name})
+            speech = build_speech_for_result(result, f"Cerrando {query_name} en el televisor.")
+            return _reply(handler_input, speech, keep_open=_should_keep_session_open(handler_input))
+
+        result = self.dispatch_command("CLOSE_CURRENT_APP", "Alexa", None)
+        speech = build_speech_for_result(result, "Cerrando la aplicación actual.")
         return _reply(handler_input, speech, keep_open=_should_keep_session_open(handler_input))
 
 
@@ -254,7 +316,7 @@ class NavigationIntentHandler(AbstractRequestHandler):
             )
 
         command, success_speech = mapped
-        result = self.dispatch_command(command, "Alexa")
+        result = self.dispatch_command(command, "Alexa", None)
         speech = build_speech_for_result(result, success_speech)
         return _reply(
             handler_input,
@@ -282,7 +344,7 @@ class VolumeIntentHandler(AbstractRequestHandler):
             )
 
         command, success_speech = mapped
-        result = self.dispatch_command(command, "Alexa")
+        result = self.dispatch_command(command, "Alexa", None)
         speech = build_speech_for_result(result, success_speech)
         return _reply(handler_input, speech, keep_open=_should_keep_session_open(handler_input))
 
@@ -313,7 +375,7 @@ class SystemIntentHandler(AbstractRequestHandler):
             )
 
         command, success_speech = mapped
-        result = self.dispatch_command(command, "Alexa")
+        result = self.dispatch_command(command, "Alexa", None)
         speech = build_speech_for_result(result, success_speech)
         return _reply(handler_input, speech, keep_open=_should_keep_session_open(handler_input))
 
@@ -330,7 +392,7 @@ class MediaControlIntentHandler(AbstractRequestHandler):
         )
 
     def handle(self, handler_input: HandlerInput) -> Response:
-        result = self.dispatch_command("PLAY_PAUSE", "Alexa")
+        result = self.dispatch_command("PLAY_PAUSE", "Alexa", None)
         speech = build_speech_for_result(result, "Listo.")
         return _reply(handler_input, speech, keep_open=_should_keep_session_open(handler_input))
 
@@ -341,9 +403,9 @@ class HelpIntentHandler(AbstractRequestHandler):
 
     def handle(self, handler_input: HandlerInput) -> Response:
         speech = (
-            "Puedes pedirme abrir YouTube, Netflix, Disney Plus, Prime Video o Spotify, "
-            "subir o bajar el volumen, pausar, navegar con sube, baja, izquierda, derecha, "
-            "seleccionar, volver atrás, volver al inicio o abrir los ajustes."
+            "Puedes pedirme abrir o cerrar aplicaciones como YouTube, Netflix, Disney Plus, "
+            "Prime Video, Kodi, Chrome o Magis TV, cerrar todas las aplicaciones, "
+            "subir o bajar el volumen, pausar, volver al inicio o abrir los ajustes."
         )
         return (
             handler_input.response_builder.speak(speech)
@@ -373,7 +435,7 @@ class FallbackIntentHandler(AbstractRequestHandler):
     def handle(self, handler_input: HandlerInput) -> Response:
         speech = (
             "No entendí ese comando para el televisor. "
-            "Prueba con: abre YouTube, sube el volumen o vuelve al inicio."
+            "Prueba con: abre YouTube, cierra la aplicación, sube el volumen o vuelve al inicio."
         )
         return (
             handler_input.response_builder.speak(speech)
@@ -420,6 +482,7 @@ def build_alexa_skill(
     )
     sb.add_request_handler(LaunchRequestHandler())
     sb.add_request_handler(LaunchAppIntentHandler(dispatch_command))
+    sb.add_request_handler(CloseAppIntentHandler(dispatch_command))
     sb.add_request_handler(NavigationIntentHandler(dispatch_command))
     sb.add_request_handler(VolumeIntentHandler(dispatch_command))
     sb.add_request_handler(SystemIntentHandler(dispatch_command))

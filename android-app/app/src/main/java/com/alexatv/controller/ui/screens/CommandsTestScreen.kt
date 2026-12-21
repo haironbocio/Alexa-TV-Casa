@@ -86,13 +86,15 @@ fun CommandsTestScreen(
         }
 
         CommandGroupCard(
-            title = "1. Apertura de aplicaciones (PackageManager + Intent)",
+            title = "1. Apertura y cierre de aplicaciones",
             commands = listOf(
                 TvCommand.OPEN_YOUTUBE,
                 TvCommand.OPEN_NETFLIX,
                 TvCommand.OPEN_DISNEY,
                 TvCommand.OPEN_PRIME_VIDEO,
-                TvCommand.OPEN_SPOTIFY
+                TvCommand.OPEN_SPOTIFY,
+                TvCommand.CLOSE_CURRENT_APP,
+                TvCommand.CLOSE_ALL_APPS
             ),
             onRunCommand = onRunCommand
         )

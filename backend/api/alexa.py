@@ -47,10 +47,18 @@ async def alexa_skill_webhook(request: Request) -> JSONResponse:
     enforce_crypto = True if settings.app_env.lower() == "production" else settings.alexa_verify_signature
     main_loop = asyncio.get_running_loop()
 
-    def dispatch_bridge(command_name: str, source: str) -> dict[str, Any]:
+    def dispatch_bridge(
+        command_name: str,
+        source: str,
+        payload: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
         tv_command = TvCommand(command_name)
         future = asyncio.run_coroutine_threadsafe(
-            command_service.execute_command(command=tv_command, source=source),
+            command_service.execute_command(
+                command=tv_command,
+                source=source,
+                payload=payload or {},
+            ),
             main_loop,
         )
         response = future.result(timeout=settings.command_timeout_seconds + 1.5)

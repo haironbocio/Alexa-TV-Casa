@@ -15,6 +15,10 @@ import com.alexatv.controller.services.DpadAction
  */
 interface TvCommandHandlers {
     fun launchApp(slot: AppSlot, fromBackground: Boolean): CommandExecutionResult
+    fun launchAppByName(appName: String, fromBackground: Boolean): CommandExecutionResult
+    fun closeCurrentApp(fromBackground: Boolean): CommandExecutionResult
+    fun closeAppByName(appName: String, fromBackground: Boolean): CommandExecutionResult
+    fun closeAllApps(fromBackground: Boolean): CommandExecutionResult
     fun goHome(fromBackground: Boolean): CommandExecutionResult
     fun goBack(): CommandExecutionResult
     fun openSettings(fromBackground: Boolean): CommandExecutionResult
@@ -35,6 +39,18 @@ class AndroidTvCommandHandlers(
 
     override fun launchApp(slot: AppSlot, fromBackground: Boolean): CommandExecutionResult =
         appLauncher.launchAppSlot(slot, fromBackground)
+
+    override fun launchAppByName(appName: String, fromBackground: Boolean): CommandExecutionResult =
+        appLauncher.launchAppByQuery(appName, fromBackground)
+
+    override fun closeCurrentApp(fromBackground: Boolean): CommandExecutionResult =
+        appLauncher.closeCurrentApp(fromBackground, mediaController)
+
+    override fun closeAppByName(appName: String, fromBackground: Boolean): CommandExecutionResult =
+        appLauncher.closeAppByQuery(appName, fromBackground, mediaController)
+
+    override fun closeAllApps(fromBackground: Boolean): CommandExecutionResult =
+        appLauncher.closeAllApps(fromBackground, mediaController)
 
     override fun goHome(fromBackground: Boolean): CommandExecutionResult =
         navigationAndPower.goHome(fromBackground)
@@ -59,7 +75,7 @@ class AndroidTvCommandHandlers(
 }
 
 /**
- * Punto único de recepción, validación estricta (lista blanca de 18 comandos) y despacho.
+ * Punto único de recepción, validación estricta (lista blanca de comandos) y despacho.
  * Registra todos los resultados reales en ControllerStateStore para visibilidad en el panel.
  */
 class CommandDispatcher(
@@ -77,10 +93,10 @@ class CommandDispatcher(
                 command = request.command,
                 status = CommandStatus.INVALID_COMMAND,
                 message = "Comando no reconocido: ${request.command}",
-                detail = "Solo se aceptan los 18 comandos oficiales definidos en TvCommand."
+                detail = "Solo se aceptan los comandos oficiales definidos en TvCommand."
             )
         } else {
-            executeKnownCommand(parsedCommand, fromBackground)
+            executeKnownCommand(parsedCommand, request.payload, fromBackground)
         }
 
         stateStore.appendLog(
@@ -101,14 +117,20 @@ class CommandDispatcher(
 
     private fun executeKnownCommand(
         command: TvCommand,
+        payload: Map<String, String>,
         fromBackground: Boolean
     ): CommandExecutionResult {
+        val appName = payload["app_name"] ?: payload["package_name"] ?: ""
         return when (command) {
             TvCommand.OPEN_YOUTUBE -> handlers.launchApp(AppSlot.YOUTUBE, fromBackground)
             TvCommand.OPEN_NETFLIX -> handlers.launchApp(AppSlot.NETFLIX, fromBackground)
             TvCommand.OPEN_DISNEY -> handlers.launchApp(AppSlot.DISNEY, fromBackground)
             TvCommand.OPEN_PRIME_VIDEO -> handlers.launchApp(AppSlot.PRIME_VIDEO, fromBackground)
             TvCommand.OPEN_SPOTIFY -> handlers.launchApp(AppSlot.SPOTIFY, fromBackground)
+            TvCommand.OPEN_APP -> handlers.launchAppByName(appName, fromBackground)
+            TvCommand.CLOSE_CURRENT_APP -> handlers.closeCurrentApp(fromBackground)
+            TvCommand.CLOSE_APP -> handlers.closeAppByName(appName, fromBackground)
+            TvCommand.CLOSE_ALL_APPS -> handlers.closeAllApps(fromBackground)
             TvCommand.GO_HOME -> handlers.goHome(fromBackground)
             TvCommand.GO_BACK -> handlers.goBack()
             TvCommand.OPEN_SETTINGS -> handlers.openSettings(fromBackground)
