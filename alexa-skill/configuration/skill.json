@@ -1,0 +1,52 @@
+{
+  "manifest": {
+    "publishingInformation": {
+      "locales": {
+        "es-ES": {
+          "summary": "Controla tu TV Box Android 13 por voz mediante comandos seguros.",
+          "examplePhrases": [
+            "Alexa, abre mi tele",
+            "Alexa, dile a mi tele que abra YouTube",
+            "Alexa, dile a mi tele que suba el volumen"
+          ],
+          "name": "Alexa TV Controller",
+          "description": "Controla aplicaciones, navegación, volumen y ajustes de tu TV Box Android 13 desde Amazon Echo Dot."
+        },
+        "es-MX": {
+          "summary": "Controla tu TV Box Android 13 por voz mediante comandos seguros.",
+          "examplePhrases": [
+            "Alexa, abre mi tele",
+            "Alexa, dile a mi tele que abra YouTube",
+            "Alexa, dile a mi tele que suba el volumen"
+          ],
+          "name": "Alexa TV Controller",
+          "description": "Controla aplicaciones, navegación, volumen y ajustes de tu TV Box Android 13 desde Amazon Echo Dot."
+        },
+        "es-US": {
+          "summary": "Controla tu TV Box Android 13 por voz mediante comandos seguros.",
+          "examplePhrases": [
+            "Alexa, abre mi tele",
+            "Alexa, dile a mi tele que abra YouTube",
+            "Alexa, dile a mi tele que suba el volumen"
+          ],
+          "name": "Alexa TV Controller",
+          "description": "Controla aplicaciones, navegación, volumen y ajustes de tu TV Box Android 13 desde Amazon Echo Dot."
+        }
+      },
+      "isAvailableWorldwide": false,
+      "testingInstructions": "Skill privada para control doméstico del TV Box TVR3 Box S.",
+      "category": "SMART_HOME",
+      "distributionCountries": []
+    },
+    "apis": {
+      "custom": {
+        "endpoint": {
+          "uri": "https://TU-DOMINIO-HTTPS.ejemplo.com/api/alexa",
+          "sslCertificateType": "Trusted"
+        },
+        "interfaces": []
+      }
+    },
+    "manifestVersion": "1.0"
+  }
+}

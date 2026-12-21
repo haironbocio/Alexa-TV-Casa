@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#0E172A"
+        android:pathData="M0,0h320v180h-320z" />
+    <path
+        android:fillColor="#16233E"
+        android:pathData="M0,120 L320,40 L320,180 L0,180 Z" />
+    <!-- Icono TV estilizado centrado para Android TV Leanback -->
+    <path
+        android:fillColor="#00CAFF"
+        android:pathData="M112,42h96c6.6,0 12,5.4 12,12v62c0,6.6 -5.4,12 -12,12h-96c-6.6,0 -12,-5.4 -12,-12V54c0,-6.6 5.4,-12 12,-12z" />
+    <path
+        android:fillColor="#0B1020"
+        android:pathData="M118,52h84v66h-84z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M136,134h48v8h-48z" />
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M160,67c9.9,0 18,8.1 18,18s-8.1,18 -18,18 -18,-8.1 -18,-18 8.1,-18 18,-18z" />
+    <path
+        android:fillColor="#0B1020"
+        android:pathData="M160,75c5.5,0 10,4.5 10,10s-4.5,10 -10,10 -10,-4.5 -10,-10 4.5,-10 10,-10z" />
+</vector>

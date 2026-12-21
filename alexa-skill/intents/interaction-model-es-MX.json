@@ -1,0 +1,282 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "control android",
+      "intents": [
+        {
+          "name": "LaunchAppIntent",
+          "slots": [
+            {
+              "name": "app",
+              "type": "APP_NAME"
+            }
+          ],
+          "samples": [
+            "abre {app}",
+            "abre {app} en el televisor",
+            "abre {app} en la tele",
+            "pon {app}",
+            "pon {app} en el televisor",
+            "inicia {app}",
+            "quiero ver {app}",
+            "lanza {app}"
+          ]
+        },
+        {
+          "name": "NavigationIntent",
+          "slots": [
+            {
+              "name": "direction",
+              "type": "NAV_DIRECTION"
+            }
+          ],
+          "samples": [
+            "{direction}",
+            "ve {direction}",
+            "mueve {direction}",
+            "muévete {direction}",
+            "navega {direction}",
+            "presiona {direction}",
+            "pulsa {direction}",
+            "vuelve {direction}"
+          ]
+        },
+        {
+          "name": "VolumeIntent",
+          "slots": [
+            {
+              "name": "volumeAction",
+              "type": "VOLUME_ACTION"
+            }
+          ],
+          "samples": [
+            "{volumeAction} el volumen",
+            "{volumeAction} el volumen del televisor",
+            "{volumeAction} el volumen de la tele",
+            "{volumeAction} volumen",
+            "{volumeAction} el sonido",
+            "{volumeAction} el televisor"
+          ]
+        },
+        {
+          "name": "SystemIntent",
+          "slots": [
+            {
+              "name": "systemAction",
+              "type": "SYSTEM_ACTION"
+            }
+          ],
+          "samples": [
+            "vuelve al {systemAction}",
+            "ve al {systemAction}",
+            "ir al {systemAction}",
+            "abre {systemAction}",
+            "abre los {systemAction}",
+            "abre la {systemAction}",
+            "{systemAction} el televisor",
+            "{systemAction} la tele",
+            "{systemAction} la pantalla",
+            "{systemAction}"
+          ]
+        },
+        {
+          "name": "MediaControlIntent",
+          "slots": [
+            {
+              "name": "mediaAction",
+              "type": "MEDIA_ACTION"
+            }
+          ],
+          "samples": [
+            "{mediaAction}",
+            "{mediaAction} el video",
+            "{mediaAction} la película",
+            "{mediaAction} la reproducción",
+            "pon {mediaAction}"
+          ]
+        },
+        {
+          "name": "AMAZON.PauseIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.ResumeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        }
+      ],
+      "types": [
+        {
+          "name": "APP_NAME",
+          "values": [
+            {
+              "id": "YOUTUBE",
+              "name": {
+                "value": "youtube",
+                "synonyms": ["you tube", "videos", "vídeos"]
+              }
+            },
+            {
+              "id": "NETFLIX",
+              "name": {
+                "value": "netflix",
+                "synonyms": ["net flix"]
+              }
+            },
+            {
+              "id": "DISNEY",
+              "name": {
+                "value": "disney plus",
+                "synonyms": ["disney", "disney más", "disney mas"]
+              }
+            },
+            {
+              "id": "PRIME_VIDEO",
+              "name": {
+                "value": "prime video",
+                "synonyms": ["amazon prime", "amazon prime video", "prime", "amazon video"]
+              }
+            },
+            {
+              "id": "SPOTIFY",
+              "name": {
+                "value": "spotify",
+                "synonyms": ["música", "musica"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "NAV_DIRECTION",
+          "values": [
+            {
+              "id": "UP",
+              "name": {
+                "value": "sube",
+                "synonyms": ["arriba", "hacia arriba", "para arriba"]
+              }
+            },
+            {
+              "id": "DOWN",
+              "name": {
+                "value": "baja",
+                "synonyms": ["abajo", "hacia abajo", "para abajo"]
+              }
+            },
+            {
+              "id": "LEFT",
+              "name": {
+                "value": "izquierda",
+                "synonyms": ["a la izquierda", "hacia la izquierda"]
+              }
+            },
+            {
+              "id": "RIGHT",
+              "name": {
+                "value": "derecha",
+                "synonyms": ["a la derecha", "hacia la derecha"]
+              }
+            },
+            {
+              "id": "SELECT",
+              "name": {
+                "value": "selecciona",
+                "synonyms": ["seleccionar", "ok", "aceptar", "entrar", "elige", "confirma"]
+              }
+            },
+            {
+              "id": "BACK",
+              "name": {
+                "value": "atrás",
+                "synonyms": ["atras", "vuelve atrás", "vuelve atras", "regresa", "retrocede", "volver"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "VOLUME_ACTION",
+          "values": [
+            {
+              "id": "UP",
+              "name": {
+                "value": "sube",
+                "synonyms": ["subir", "aumenta", "aumentar", "más", "mas", "alta"]
+              }
+            },
+            {
+              "id": "DOWN",
+              "name": {
+                "value": "baja",
+                "synonyms": ["bajar", "disminuye", "reduce", "menos"]
+              }
+            },
+            {
+              "id": "MUTE",
+              "name": {
+                "value": "silencia",
+                "synonyms": ["silenciar", "silencio", "mute", "quita el sonido", "calla", "reactiva el sonido"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SYSTEM_ACTION",
+          "values": [
+            {
+              "id": "HOME",
+              "name": {
+                "value": "inicio",
+                "synonyms": ["menú principal", "menu principal", "pantalla de inicio", "pantalla principal", "home"]
+              }
+            },
+            {
+              "id": "SETTINGS",
+              "name": {
+                "value": "ajustes",
+                "synonyms": ["configuración", "configuracion", "opciones", "preferencias"]
+              }
+            },
+            {
+              "id": "POWER_OFF",
+              "name": {
+                "value": "apaga",
+                "synonyms": ["apagar", "suspende", "suspender", "bloquea", "bloquear", "duerme"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MEDIA_ACTION",
+          "values": [
+            {
+              "id": "PLAY_PAUSE",
+              "name": {
+                "value": "pausa",
+                "synonyms": ["pausar", "reproduce", "reproducir", "play", "continúa", "continua", "reanuda", "reanudar"]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

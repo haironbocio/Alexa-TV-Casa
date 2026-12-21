@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Alexa TV Controller</string>
+    <string name="notification_channel_name">Servicio Alexa TV Controller</string>
+    <string name="notification_channel_description">Mantiene activa la conexión segura para recibir comandos de Alexa en el TV Box.</string>
+    <string name="notification_title">Alexa TV Controller activo</string>
+    <string name="notification_text_standby">Servicio en segundo plano activo. En espera de conexión al backend.</string>
+    <string name="accessibility_service_description">Permite que Alexa TV Controller ejecute acciones globales de navegación D-pad (arriba, abajo, izquierda, derecha, seleccionar), Inicio, Atrás y bloqueo de pantalla usando las APIs públicas de Android 13.</string>
+    <string name="notification_listener_label">Control multimedia Alexa TV</string>
+    <string name="update_channel_name">Actualizaciones de Alexa TV Controller</string>
+    <string name="update_channel_description">Notifica cuando hay una nueva versión verificada disponible para instalar.</string>
+</resources>

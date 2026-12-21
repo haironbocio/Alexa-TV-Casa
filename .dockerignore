@@ -1,0 +1,11 @@
+# No copiar archivos locales ni secretos dentro de la imagen Docker
+android-app/
+backend/.venv/
+backend/.env
+backend/data/
+backend/tests/
+**/__pycache__/
+*.db
+*.sqlite3
+*.jks
+*.keystore
