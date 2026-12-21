@@ -88,8 +88,12 @@ git commit -m "chore(release): publish $tag (versionCode $VersionCode)"
 git push origin main
 
 # 5. Crear o actualizar Release en GitHub con la APK adjunta
-$existing = gh release view $tag --repo $Repo 2>$null
-if ($LASTEXITCODE -eq 0) {
+$prevPref = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+gh release view $tag --repo $Repo *> $null
+$releaseExists = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = $prevPref
+if ($releaseExists) {
     gh release upload $tag $tmpAsset --repo $Repo --clobber
 } else {
     gh release create $tag $tmpAsset --repo $Repo --title "Alexa TV Controller $tag" --notes "$Changelog`n`nSHA-256: ``$sha256``"
