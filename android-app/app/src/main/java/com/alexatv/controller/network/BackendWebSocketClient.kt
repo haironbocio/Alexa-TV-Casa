@@ -54,7 +54,7 @@ class BackendWebSocketClient(
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS) // Requerido para WebSocket persistente
         .writeTimeout(10, TimeUnit.SECONDS)
-        .pingInterval(25, TimeUnit.SECONDS)
+        .pingInterval(15, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
 
@@ -336,8 +336,9 @@ class BackendWebSocketClient(
                 source = frame.source,
                 payload = frame.payload
             )
-            // Ejecutamos en el hilo principal para compatibilidad segura con Accessibility/Intents
-            val result = withContext(Dispatchers.Main) {
+            // Ejecutamos en Dispatchers.IO para permitir tanto Android TV Remote v2 (socket mTLS)
+            // y resolución rápida de búsqueda YouTube como Intents/Audio/MediaSession sin bloquear UI.
+            val result = withContext(Dispatchers.IO) {
                 commandDispatcher.dispatch(request = request, fromBackground = true)
             }
             val ackJson = ProtocolCodec.encodeAck(frame.commandId, result)
@@ -354,8 +355,8 @@ class BackendWebSocketClient(
 
     companion object {
         private const val TAG = "BackendWebSocketClient"
-        private const val INITIAL_BACKOFF_MS = 2_000L
-        private const val MAX_BACKOFF_MS = 60_000L
+        private const val INITIAL_BACKOFF_MS = 500L
+        private const val MAX_BACKOFF_MS = 30_000L
         private const val HEARTBEAT_INTERVAL_MS = 45_000L
     }
 }

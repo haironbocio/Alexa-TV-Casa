@@ -64,6 +64,12 @@ class Phase8VerificationTest {
         override fun closeAllApps(fromBackground: Boolean) =
             CommandExecutionResult("CLOSE_ALL_APPS", CommandStatus.OK, "Cerrando todas las apps")
 
+        override fun searchAndPlay(query: String, appHint: String, videoId: String, fromBackground: Boolean) =
+            CommandExecutionResult("SEARCH_AND_PLAY", CommandStatus.OK, "Reproduciendo $query")
+
+        override fun searchContent(query: String, appHint: String, fromBackground: Boolean) =
+            CommandExecutionResult("SEARCH_CONTENT", CommandStatus.OK, "Buscando $query")
+
         override fun goHome(fromBackground: Boolean) =
             CommandExecutionResult("GO_HOME", CommandStatus.OK, "Volviendo al inicio")
 
@@ -77,17 +83,26 @@ class Phase8VerificationTest {
                 CommandExecutionResult("OPEN_SETTINGS", CommandStatus.OK, "Abriendo ajustes")
             }
 
-        override fun volumeUp() =
+        override fun volumeUp(steps: Int) =
             CommandExecutionResult("VOLUME_UP", CommandStatus.OK, "Subiendo el volumen (50%)")
 
-        override fun volumeDown() =
+        override fun volumeDown(steps: Int) =
             CommandExecutionResult("VOLUME_DOWN", CommandStatus.OK, "Bajando el volumen (40%)")
 
-        override fun mute() =
+        override fun setVolume(percent: Int) =
+            CommandExecutionResult("SET_VOLUME", CommandStatus.OK, "Volumen al $percent%")
+
+        override fun mute(explicitMute: Boolean?) =
             CommandExecutionResult("MUTE", CommandStatus.OK, "Audio silenciado")
 
-        override fun playPause() =
+        override fun playPause(mode: String) =
             CommandExecutionResult("PLAY_PAUSE", CommandStatus.OK, "Reproducción pausada")
+
+        override fun fastForward() =
+            CommandExecutionResult("FAST_FORWARD", CommandStatus.OK, "Adelantando")
+
+        override fun rewind() =
+            CommandExecutionResult("REWIND", CommandStatus.OK, "Retrocediendo")
 
         override fun navigate(action: DpadAction) =
             CommandExecutionResult("NAVIGATE_${action.name}", CommandStatus.OK, "OK")

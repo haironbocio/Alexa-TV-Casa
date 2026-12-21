@@ -17,8 +17,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -36,15 +41,17 @@ import com.alexatv.controller.ui.theme.TvOutline
 import com.alexatv.controller.ui.theme.TvSurface
 
 /**
- * Consola local para probar de forma real los 18 comandos directamente en el TV Box
- * y verificar la respuesta real de Android 13 sin simular resultados.
+ * Consola local para probar todos los controladores reales en el TV Box
+ * (Apps, búsqueda/reproducción, Remote v2 D-pad, volumen y multimedia).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CommandsTestScreen(
     state: MainUiState,
-    onRunCommand: (TvCommand) -> Unit
+    onRunCommand: (TvCommand, Map<String, String>) -> Unit
 ) {
+    var searchQuery by rememberSaveable { mutableStateOf("música relajante") }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -59,19 +66,23 @@ fun CommandsTestScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Prueba Local de los 18 Comandos",
+                    text = "Prueba Local de Comandos (v2.0)",
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Ejecuta cada controlador real en este dispositivo y observa el resultado exacto devuelto por Android.",
+                    text = "Ejecuta cada controlador real en este dispositivo y observa el resultado exacto.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusPill(
-                    text = if (state.accessibilityConnected) "ACCESIBILIDAD ON" else "ACCESIBILIDAD OFF",
+                    text = if (state.remoteControlStatus.isConnected) "REMOTE V2 ON" else "REMOTE V2 OFF",
+                    color = if (state.remoteControlStatus.isConnected) StatusGreen else StatusAmber
+                )
+                StatusPill(
+                    text = if (state.accessibilityConnected) "A11Y ON" else "A11Y OFF",
                     color = if (state.accessibilityConnected) StatusGreen else StatusAmber
                 )
                 StatusPill(
@@ -85,6 +96,77 @@ fun CommandsTestScreen(
             LastResultCard(result = last)
         }
 
+        // Búsqueda y reproducción directa
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = TvSurface),
+            border = BorderStroke(1.dp, TvOutline.copy(alpha = 0.65f))
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "0. Buscar y reproducir contenido",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = AlexaCyan
+                )
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    label = { Text("Título, serie o video") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TvFocusButton(
+                        text = "Reproducir en YouTube",
+                        primary = true,
+                        onClick = {
+                            onRunCommand(
+                                TvCommand.SEARCH_AND_PLAY,
+                                mapOf("query" to searchQuery, "app" to "youtube")
+                            )
+                        }
+                    )
+                    TvFocusButton(
+                        text = "Buscar en YouTube",
+                        primary = false,
+                        onClick = {
+                            onRunCommand(
+                                TvCommand.SEARCH_CONTENT,
+                                mapOf("query" to searchQuery, "app" to "youtube")
+                            )
+                        }
+                    )
+                    TvFocusButton(
+                        text = "Buscar en Netflix",
+                        primary = false,
+                        onClick = {
+                            onRunCommand(
+                                TvCommand.SEARCH_CONTENT,
+                                mapOf("query" to searchQuery, "app" to "netflix")
+                            )
+                        }
+                    )
+                    TvFocusButton(
+                        text = "Buscar en Disney+",
+                        primary = false,
+                        onClick = {
+                            onRunCommand(
+                                TvCommand.SEARCH_CONTENT,
+                                mapOf("query" to searchQuery, "app" to "disney")
+                            )
+                        }
+                    )
+                }
+            }
+        }
+
         CommandGroupCard(
             title = "1. Apertura y cierre de aplicaciones",
             commands = listOf(
@@ -96,22 +178,24 @@ fun CommandsTestScreen(
                 TvCommand.CLOSE_CURRENT_APP,
                 TvCommand.CLOSE_ALL_APPS
             ),
-            onRunCommand = onRunCommand
+            onRunCommand = { cmd -> onRunCommand(cmd, emptyMap()) }
         )
 
         CommandGroupCard(
-            title = "2. Volumen y Multimedia (AudioManager + MediaSession)",
+            title = "2. Volumen y Multimedia (AudioManager + MediaSession + Remote v2)",
             commands = listOf(
                 TvCommand.VOLUME_UP,
                 TvCommand.VOLUME_DOWN,
                 TvCommand.MUTE,
-                TvCommand.PLAY_PAUSE
+                TvCommand.PLAY_PAUSE,
+                TvCommand.REWIND,
+                TvCommand.FAST_FORWARD
             ),
-            onRunCommand = onRunCommand
+            onRunCommand = { cmd -> onRunCommand(cmd, emptyMap()) }
         )
 
         CommandGroupCard(
-            title = "3. Navegación D-pad (AccessibilityService API 33+)",
+            title = "3. Navegación D-pad (Android TV Remote v2 Nativo)",
             commands = listOf(
                 TvCommand.NAVIGATE_UP,
                 TvCommand.NAVIGATE_DOWN,
@@ -119,18 +203,18 @@ fun CommandsTestScreen(
                 TvCommand.NAVIGATE_RIGHT,
                 TvCommand.SELECT
             ),
-            onRunCommand = onRunCommand
+            onRunCommand = { cmd -> onRunCommand(cmd, emptyMap()) }
         )
 
         CommandGroupCard(
-            title = "4. Sistema y Energía (Home, Back, Ajustes, Lock Screen)",
+            title = "4. Sistema y Energía (Home, Back, Ajustes, Suspender)",
             commands = listOf(
                 TvCommand.GO_HOME,
                 TvCommand.GO_BACK,
                 TvCommand.OPEN_SETTINGS,
                 TvCommand.POWER_OFF
             ),
-            onRunCommand = onRunCommand
+            onRunCommand = { cmd -> onRunCommand(cmd, emptyMap()) }
         )
 
         Spacer(modifier = Modifier.height(12.dp))

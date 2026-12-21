@@ -144,6 +144,33 @@ class DeviceConfigStore(context: Context) {
         prefs.edit().putString(KEY_UPDATE_LAST_CHECKED, timestamp).apply()
     }
 
+    fun getRemoteClientKeyBase64(): String? =
+        prefs.getString(KEY_REMOTE_CLIENT_KEY, null)?.takeIf { it.isNotBlank() }
+
+    fun getRemoteClientCertBase64(): String? =
+        prefs.getString(KEY_REMOTE_CLIENT_CERT, null)?.takeIf { it.isNotBlank() }
+
+    fun saveRemoteClientIdentity(privateKeyBase64: String, certificateBase64: String) {
+        prefs.edit()
+            .putString(KEY_REMOTE_CLIENT_KEY, privateKeyBase64)
+            .putString(KEY_REMOTE_CLIENT_CERT, certificateBase64)
+            .apply()
+    }
+
+    fun isRemotePaired(): Boolean = prefs.getBoolean(KEY_REMOTE_PAIRED, false)
+
+    fun setRemotePaired(paired: Boolean) {
+        prefs.edit().putBoolean(KEY_REMOTE_PAIRED, paired).apply()
+    }
+
+    fun clearRemotePairing() {
+        prefs.edit()
+            .putBoolean(KEY_REMOTE_PAIRED, false)
+            .remove(KEY_REMOTE_CLIENT_KEY)
+            .remove(KEY_REMOTE_CLIENT_CERT)
+            .apply()
+    }
+
     companion object {
         private const val TAG = "DeviceConfigStore"
         private const val PREFS_FILE_ENCRYPTED = "alexa_tv_controller_secure_prefs"
@@ -158,5 +185,8 @@ class DeviceConfigStore(context: Context) {
         private const val KEY_UPDATE_INTERVAL_HOURS = "update_interval_hours"
         private const val KEY_UPDATE_MANIFEST_URL = "update_manifest_url"
         private const val KEY_UPDATE_LAST_CHECKED = "update_last_checked"
+        private const val KEY_REMOTE_CLIENT_KEY = "remote_v2_client_key_b64"
+        private const val KEY_REMOTE_CLIENT_CERT = "remote_v2_client_cert_b64"
+        private const val KEY_REMOTE_PAIRED = "remote_v2_paired"
     }
 }

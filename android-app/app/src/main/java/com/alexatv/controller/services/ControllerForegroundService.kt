@@ -12,6 +12,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -33,6 +34,7 @@ class ControllerForegroundService : Service() {
 
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var webSocketClient: BackendWebSocketClient? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
     private val appContainer
         get() = application as AlexaTvApplication
@@ -59,15 +61,19 @@ class ControllerForegroundService : Service() {
             }
             ACTION_RECONNECT -> {
                 startInForeground(getString(R.string.notification_text_standby))
+                acquireWifiLock()
                 registerNetworkMonitor()
                 appContainer.stateStore.setServiceRunning(true)
+                appContainer.remoteClient.connectIfPaired()
                 webSocketClient?.start()
                 webSocketClient?.reconnectNow()
             }
             else -> {
                 startInForeground(getString(R.string.notification_text_standby))
+                acquireWifiLock()
                 registerNetworkMonitor()
                 appContainer.stateStore.setServiceRunning(true)
+                appContainer.remoteClient.connectIfPaired()
                 appContainer.stateStore.appendLog(
                     CommandLogEntry(
                         command = "SERVICE_STARTED",
@@ -83,6 +89,7 @@ class ControllerForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        releaseWifiLock()
         unregisterNetworkMonitor()
         webSocketClient?.shutdown()
         webSocketClient = null
@@ -110,6 +117,7 @@ class ControllerForegroundService : Service() {
     }
 
     private fun stopForegroundService() {
+        releaseWifiLock()
         unregisterNetworkMonitor()
         webSocketClient?.stop()
         appContainer.stateStore.setServiceRunning(false)
@@ -170,6 +178,32 @@ class ControllerForegroundService : Service() {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         runCatching { cm?.unregisterNetworkCallback(callback) }
         networkCallback = null
+    }
+
+    @Suppress("DEPRECATION")
+    private fun acquireWifiLock() {
+        if (wifiLock?.isHeld == true) return
+        val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+        } else {
+            WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        }
+        runCatching {
+            wifiLock = wifiManager.createWifiLock(mode, "AlexaTvController::WifiLock").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }
+    }
+
+    private fun releaseWifiLock() {
+        runCatching {
+            if (wifiLock?.isHeld == true) {
+                wifiLock?.release()
+            }
+        }
+        wifiLock = null
     }
 
     private fun createNotificationChannel() {

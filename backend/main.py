@@ -13,7 +13,9 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from api.alexa import router as alexa_router
+from api.oauth import router as oauth_router
 from api.routes import router as api_router
+from api.smart_home import router as smart_home_router
 from api.ws import router as ws_router
 from config import Settings, get_settings
 from security.auth import InMemoryRateLimiter
@@ -33,8 +35,8 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="Alexa Android TV Controller Backend",
-        version="0.4.0",
-        description="Backend seguro HTTPS + WebSocket (WSS) para controlar un TV Box Android 13 vía Alexa Custom Skill.",
+        version="2.0.0",
+        description="Backend seguro HTTPS + WebSocket (WSS) + OAuth 2.0 para controlar un TV Box Android vía Alexa Smart Home y Custom Skill.",
         docs_url="/docs" if settings.app_env == "development" else None,
         redoc_url=None,
     )
@@ -61,7 +63,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def security_and_rate_limit_middleware(request: Request, call_next):
-        if request.url.path.startswith("/api/"):
+        if request.url.path.startswith("/api/") or request.url.path.startswith("/oauth/"):
             client_host = request.client.host if request.client else "unknown"
             try:
                 rate_limiter.check(client_host)
@@ -83,6 +85,8 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
     app.include_router(api_router)
     app.include_router(alexa_router)
+    app.include_router(oauth_router)
+    app.include_router(smart_home_router)
     app.include_router(ws_router)
     return app
 

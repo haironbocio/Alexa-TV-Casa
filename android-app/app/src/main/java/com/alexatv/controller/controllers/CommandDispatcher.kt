@@ -19,19 +19,25 @@ interface TvCommandHandlers {
     fun closeCurrentApp(fromBackground: Boolean): CommandExecutionResult
     fun closeAppByName(appName: String, fromBackground: Boolean): CommandExecutionResult
     fun closeAllApps(fromBackground: Boolean): CommandExecutionResult
+    fun searchAndPlay(query: String, appHint: String, videoId: String, fromBackground: Boolean): CommandExecutionResult
+    fun searchContent(query: String, appHint: String, fromBackground: Boolean): CommandExecutionResult
     fun goHome(fromBackground: Boolean): CommandExecutionResult
     fun goBack(): CommandExecutionResult
     fun openSettings(fromBackground: Boolean): CommandExecutionResult
-    fun volumeUp(): CommandExecutionResult
-    fun volumeDown(): CommandExecutionResult
-    fun mute(): CommandExecutionResult
-    fun playPause(): CommandExecutionResult
+    fun volumeUp(steps: Int = 1): CommandExecutionResult
+    fun volumeDown(steps: Int = 1): CommandExecutionResult
+    fun setVolume(percent: Int): CommandExecutionResult
+    fun mute(explicitMute: Boolean? = null): CommandExecutionResult
+    fun playPause(mode: String = "toggle"): CommandExecutionResult
+    fun fastForward(): CommandExecutionResult
+    fun rewind(): CommandExecutionResult
     fun navigate(action: DpadAction): CommandExecutionResult
     fun powerOff(): CommandExecutionResult
 }
 
 class AndroidTvCommandHandlers(
     private val appLauncher: AppLauncherController,
+    private val contentSearch: ContentSearchController,
     private val audioController: AudioController,
     private val mediaController: MediaControlController,
     private val navigationAndPower: NavigationAndPowerController
@@ -52,6 +58,30 @@ class AndroidTvCommandHandlers(
     override fun closeAllApps(fromBackground: Boolean): CommandExecutionResult =
         appLauncher.closeAllApps(fromBackground, mediaController)
 
+    override fun searchAndPlay(
+        query: String,
+        appHint: String,
+        videoId: String,
+        fromBackground: Boolean
+    ): CommandExecutionResult =
+        contentSearch.searchAndPlay(
+            query = query,
+            appHint = appHint,
+            videoIdHint = videoId,
+            fromBackground = fromBackground
+        )
+
+    override fun searchContent(
+        query: String,
+        appHint: String,
+        fromBackground: Boolean
+    ): CommandExecutionResult =
+        contentSearch.searchContent(
+            query = query,
+            appHint = appHint,
+            fromBackground = fromBackground
+        )
+
     override fun goHome(fromBackground: Boolean): CommandExecutionResult =
         navigationAndPower.goHome(fromBackground)
 
@@ -60,13 +90,19 @@ class AndroidTvCommandHandlers(
     override fun openSettings(fromBackground: Boolean): CommandExecutionResult =
         appLauncher.openSettings(fromBackground)
 
-    override fun volumeUp(): CommandExecutionResult = audioController.volumeUp()
+    override fun volumeUp(steps: Int): CommandExecutionResult = audioController.volumeUp(steps)
 
-    override fun volumeDown(): CommandExecutionResult = audioController.volumeDown()
+    override fun volumeDown(steps: Int): CommandExecutionResult = audioController.volumeDown(steps)
 
-    override fun mute(): CommandExecutionResult = audioController.toggleMute()
+    override fun setVolume(percent: Int): CommandExecutionResult = audioController.setVolume(percent)
 
-    override fun playPause(): CommandExecutionResult = mediaController.playPause()
+    override fun mute(explicitMute: Boolean?): CommandExecutionResult = audioController.toggleMute(explicitMute)
+
+    override fun playPause(mode: String): CommandExecutionResult = mediaController.playPause(mode)
+
+    override fun fastForward(): CommandExecutionResult = mediaController.fastForward()
+
+    override fun rewind(): CommandExecutionResult = mediaController.rewind()
 
     override fun navigate(action: DpadAction): CommandExecutionResult =
         navigationAndPower.navigate(action)
@@ -121,6 +157,7 @@ class CommandDispatcher(
         fromBackground: Boolean
     ): CommandExecutionResult {
         val appName = payload["app_name"] ?: payload["package_name"] ?: ""
+        val steps = payload["steps"]?.toIntOrNull()?.coerceIn(1, 5) ?: 1
         return when (command) {
             TvCommand.OPEN_YOUTUBE -> handlers.launchApp(AppSlot.YOUTUBE, fromBackground)
             TvCommand.OPEN_NETFLIX -> handlers.launchApp(AppSlot.NETFLIX, fromBackground)
@@ -131,13 +168,43 @@ class CommandDispatcher(
             TvCommand.CLOSE_CURRENT_APP -> handlers.closeCurrentApp(fromBackground)
             TvCommand.CLOSE_APP -> handlers.closeAppByName(appName, fromBackground)
             TvCommand.CLOSE_ALL_APPS -> handlers.closeAllApps(fromBackground)
+            TvCommand.SEARCH_AND_PLAY -> handlers.searchAndPlay(
+                query = payload["query"].orEmpty(),
+                appHint = payload["app"] ?: payload["app_name"] ?: "",
+                videoId = payload["video_id"].orEmpty(),
+                fromBackground = fromBackground
+            )
+            TvCommand.SEARCH_CONTENT -> handlers.searchContent(
+                query = payload["query"].orEmpty(),
+                appHint = payload["app"] ?: payload["app_name"] ?: "",
+                fromBackground = fromBackground
+            )
             TvCommand.GO_HOME -> handlers.goHome(fromBackground)
             TvCommand.GO_BACK -> handlers.goBack()
             TvCommand.OPEN_SETTINGS -> handlers.openSettings(fromBackground)
-            TvCommand.VOLUME_UP -> handlers.volumeUp()
-            TvCommand.VOLUME_DOWN -> handlers.volumeDown()
-            TvCommand.MUTE -> handlers.mute()
-            TvCommand.PLAY_PAUSE -> handlers.playPause()
+            TvCommand.VOLUME_UP -> handlers.volumeUp(steps)
+            TvCommand.VOLUME_DOWN -> handlers.volumeDown(steps)
+            TvCommand.SET_VOLUME -> {
+                val level = payload["level"]?.toIntOrNull()
+                    ?: return CommandExecutionResult(
+                        command = "SET_VOLUME",
+                        status = CommandStatus.INVALID_COMMAND,
+                        message = "Nivel de volumen inválido",
+                        detail = "Se requiere payload['level'] entre 0 y 100."
+                    )
+                handlers.setVolume(level)
+            }
+            TvCommand.MUTE -> {
+                val explicit = when (payload["muted"]?.trim()?.lowercase()) {
+                    "true", "1" -> true
+                    "false", "0" -> false
+                    else -> null
+                }
+                handlers.mute(explicit)
+            }
+            TvCommand.PLAY_PAUSE -> handlers.playPause(payload["mode"] ?: "toggle")
+            TvCommand.FAST_FORWARD -> handlers.fastForward()
+            TvCommand.REWIND -> handlers.rewind()
             TvCommand.NAVIGATE_UP -> handlers.navigate(DpadAction.UP)
             TvCommand.NAVIGATE_DOWN -> handlers.navigate(DpadAction.DOWN)
             TvCommand.NAVIGATE_LEFT -> handlers.navigate(DpadAction.LEFT)

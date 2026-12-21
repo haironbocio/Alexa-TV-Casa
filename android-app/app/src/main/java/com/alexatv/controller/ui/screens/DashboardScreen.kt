@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Wifi
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.alexatv.controller.model.CommandLogEntry
 import com.alexatv.controller.model.ConnectionState
+import com.alexatv.controller.model.UpdatePhase
 import com.alexatv.controller.ui.MainUiState
 import com.alexatv.controller.ui.components.StatusPill
 import com.alexatv.controller.ui.components.TvFocusButton
@@ -61,7 +63,8 @@ fun DashboardScreen(
     onTestConnection: () -> Unit,
     onRefresh: () -> Unit,
     onClearLogs: () -> Unit,
-    onOpenPermissions: () -> Unit
+    onOpenPermissions: () -> Unit,
+    onOpenUpdates: () -> Unit = {}
 ) {
     val connectionColor = when (state.connectionState) {
         ConnectionState.CONNECTED -> StatusGreen
@@ -113,8 +116,57 @@ fun DashboardScreen(
             }
         }
 
-        // Alertas reales de Android 13 / hardware
-        if (!state.diagnostics.supportsApi33DpadActions || !state.diagnostics.drawOverlaysGranted) {
+        // Banner destacado cuando hay nueva actualización OTA verificada en GitHub
+        val hasPendingUpdate = state.updateState.phase == UpdatePhase.UPDATE_AVAILABLE ||
+            state.updateState.phase == UpdatePhase.READY_TO_INSTALL
+        if (hasPendingUpdate) {
+            item {
+                val rel = state.updateState.availableRelease
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = StatusGreen.copy(alpha = 0.16f)),
+                    border = BorderStroke(1.dp, StatusGreen.copy(alpha = 0.65f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdate,
+                            contentDescription = null,
+                            tint = StatusGreen
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Nueva versión disponible: v${rel?.versionName ?: "nueva"}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = rel?.changelog?.take(140) ?: state.updateState.statusMessage,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TvFocusButton(
+                            text = "Actualizar ahora",
+                            primary = true,
+                            containerColor = StatusGreen,
+                            contentColor = Color.White,
+                            onClick = onOpenUpdates
+                        )
+                    }
+                }
+            }
+        }
+
+        // Alertas reales de hardware / Control Remoto Nativo
+        val needsRemotePairing = !state.remoteControlStatus.isConnected && !state.diagnostics.supportsApi33DpadActions
+        if (needsRemotePairing || !state.diagnostics.drawOverlaysGranted) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -135,23 +187,23 @@ fun DashboardScreen(
                             tint = StatusAmber
                         )
                         Column(modifier = Modifier.weight(1f)) {
-                            if (!state.diagnostics.supportsApi33DpadActions) {
+                            if (needsRemotePairing) {
                                 Text(
-                                    text = "SDK real detectado: API ${state.diagnostics.sdkInt} (Android ${state.diagnostics.androidRelease}). Se requiere API 33 real para navegación D-pad nativa.",
+                                    text = "Empareja el Control Remoto Nativo (1 sola vez con PIN) para navegar dentro de YouTube, Netflix, Disney+ y todas las apps (API ${state.diagnostics.sdkInt}).",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                             if (!state.diagnostics.drawOverlaysGranted) {
                                 Text(
-                                    text = "Falta permiso 'Mostrar sobre otras apps': es necesario en Android 13 para abrir YouTube/Netflix desde segundo plano.",
+                                    text = "Falta permiso 'Mostrar sobre otras apps': es necesario para abrir YouTube/Netflix desde segundo plano.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
                         TvFocusButton(
-                            text = "Ver permisos",
+                            text = if (needsRemotePairing) "Emparejar" else "Ver permisos",
                             primary = false,
                             onClick = onOpenPermissions
                         )
@@ -204,11 +256,11 @@ fun DashboardScreen(
                         modifier = Modifier.weight(1f)
                     )
                     TvStatusCard(
-                        title = "IP y sistema del TV Box",
+                        title = "IP y Control Nativo",
                         value = state.diagnostics.localIpAddress,
-                        subtitle = "${state.diagnostics.deviceModel} · Android ${state.diagnostics.androidRelease} (API ${state.diagnostics.sdkInt})",
+                        subtitle = "${state.diagnostics.deviceModel} · Remote v2: ${state.remoteControlStatus.phase.label}",
                         icon = Icons.Rounded.Tv,
-                        accentColor = AlexaCyan,
+                        accentColor = if (state.remoteControlStatus.isConnected) StatusGreen else AlexaCyan,
                         modifier = Modifier.weight(1f)
                     )
                 }

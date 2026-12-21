@@ -27,7 +27,12 @@ enum class TvCommand(val displayName: String) {
     OPEN_APP("Abrir aplicación por nombre"),
     CLOSE_CURRENT_APP("Cerrar app actual"),
     CLOSE_APP("Cerrar aplicación específica"),
-    CLOSE_ALL_APPS("Cerrar todas las apps");
+    CLOSE_ALL_APPS("Cerrar todas las apps"),
+    SEARCH_AND_PLAY("Buscar y reproducir"),
+    SEARCH_CONTENT("Buscar contenido"),
+    SET_VOLUME("Fijar volumen"),
+    FAST_FORWARD("Adelantar"),
+    REWIND("Retroceder");
 
     companion object {
         fun fromWireName(raw: String): TvCommand? =

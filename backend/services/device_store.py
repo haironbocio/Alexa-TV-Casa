@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -65,6 +65,30 @@ class DeviceStore:
             )
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_event_logs_ts ON event_logs(id DESC);"
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS oauth_codes (
+                    code_hash TEXT PRIMARY KEY,
+                    client_id TEXT NOT NULL,
+                    redirect_uri TEXT NOT NULL,
+                    scope TEXT NOT NULL DEFAULT '',
+                    expires_at TEXT NOT NULL,
+                    used INTEGER NOT NULL DEFAULT 0
+                );
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS oauth_tokens (
+                    access_token_hash TEXT PRIMARY KEY,
+                    refresh_token_hash TEXT NOT NULL UNIQUE,
+                    client_id TEXT NOT NULL,
+                    scope TEXT NOT NULL DEFAULT '',
+                    expires_at TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                """
             )
 
     def upsert_device(
@@ -265,6 +289,125 @@ class DeviceStore:
             }
             for r in rows
         ]
+
+    def store_oauth_code(
+        self,
+        *,
+        code_hash: str,
+        client_id: str,
+        redirect_uri: str,
+        scope: str = "",
+        ttl_seconds: int = 300,
+    ) -> None:
+        expires = (datetime.now(timezone.utc) + timedelta(seconds=ttl_seconds)).isoformat()
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, scope, expires_at, used)
+                VALUES (?, ?, ?, ?, ?, 0);
+                """,
+                (code_hash, client_id, redirect_uri, scope, expires),
+            )
+
+    def consume_oauth_code(
+        self,
+        *,
+        code_hash: str,
+        client_id: str,
+        redirect_uri: str,
+    ) -> dict[str, Any] | None:
+        now = datetime.now(timezone.utc)
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM oauth_codes WHERE code_hash = ?;",
+                (code_hash,),
+            ).fetchone()
+            if row is None or int(row["used"]) != 0:
+                return None
+            if row["client_id"] != client_id or row["redirect_uri"] != redirect_uri:
+                return None
+            expires_at = datetime.fromisoformat(row["expires_at"])
+            if expires_at < now:
+                conn.execute("DELETE FROM oauth_codes WHERE code_hash = ?;", (code_hash,))
+                return None
+            conn.execute("UPDATE oauth_codes SET used = 1 WHERE code_hash = ?;", (code_hash,))
+            return {
+                "client_id": row["client_id"],
+                "scope": row["scope"],
+            }
+
+    def store_oauth_tokens(
+        self,
+        *,
+        access_token_hash: str,
+        refresh_token_hash: str,
+        client_id: str,
+        scope: str = "",
+        ttl_seconds: int = 3600,
+    ) -> None:
+        now = datetime.now(timezone.utc)
+        expires = (now + timedelta(seconds=ttl_seconds)).isoformat()
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO oauth_tokens (
+                    access_token_hash, refresh_token_hash, client_id, scope, expires_at, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?);
+                """,
+                (access_token_hash, refresh_token_hash, client_id, scope, expires, now.isoformat()),
+            )
+
+    def validate_oauth_access_token(self, access_token_hash: str) -> str:
+        """
+        Devuelve: 'VALID', 'EXPIRED' o 'INVALID'.
+        """
+        now = datetime.now(timezone.utc)
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT expires_at FROM oauth_tokens WHERE access_token_hash = ?;",
+                (access_token_hash,),
+            ).fetchone()
+            if row is None:
+                return "INVALID"
+            expires_at = datetime.fromisoformat(row["expires_at"])
+            if expires_at < now:
+                return "EXPIRED"
+            return "VALID"
+
+    def rotate_oauth_refresh_token(
+        self,
+        *,
+        old_refresh_hash: str,
+        client_id: str,
+        new_access_hash: str,
+        new_refresh_hash: str,
+        ttl_seconds: int = 3600,
+    ) -> dict[str, Any] | None:
+        now = datetime.now(timezone.utc)
+        expires = (now + timedelta(seconds=ttl_seconds)).isoformat()
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM oauth_tokens WHERE refresh_token_hash = ?;",
+                (old_refresh_hash,),
+            ).fetchone()
+            if row is None or row["client_id"] != client_id:
+                return None
+            scope = row["scope"]
+            conn.execute(
+                "DELETE FROM oauth_tokens WHERE refresh_token_hash = ?;",
+                (old_refresh_hash,),
+            )
+            conn.execute(
+                """
+                INSERT INTO oauth_tokens (
+                    access_token_hash, refresh_token_hash, client_id, scope, expires_at, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?);
+                """,
+                (new_access_hash, new_refresh_hash, client_id, scope, expires, now.isoformat()),
+            )
+            return {"client_id": client_id, "scope": scope}
 
     @staticmethod
     def _row_to_device(row: sqlite3.Row) -> dict[str, Any]:

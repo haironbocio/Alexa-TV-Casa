@@ -6,12 +6,14 @@ import com.alexatv.controller.controllers.AppDiscoveryController
 import com.alexatv.controller.controllers.AppLauncherController
 import com.alexatv.controller.controllers.AudioController
 import com.alexatv.controller.controllers.CommandDispatcher
+import com.alexatv.controller.controllers.ContentSearchController
 import com.alexatv.controller.controllers.DeviceDiagnosticsProvider
 import com.alexatv.controller.controllers.MediaControlController
 import com.alexatv.controller.controllers.NavigationAndPowerController
 import com.alexatv.controller.network.ConnectionTester
 import com.alexatv.controller.network.DeviceApiClient
 import com.alexatv.controller.network.DeviceConfigStore
+import com.alexatv.controller.remote.AndroidTvRemoteClient
 import com.alexatv.controller.services.ControllerStateStore
 import com.alexatv.controller.updater.AppUpdateManager
 import com.alexatv.controller.updater.UpdateScheduler
@@ -36,6 +38,9 @@ class AlexaTvApplication : Application() {
     lateinit var deviceApiClient: DeviceApiClient
         private set
 
+    lateinit var remoteClient: AndroidTvRemoteClient
+        private set
+
     lateinit var commandDispatcher: CommandDispatcher
         private set
 
@@ -53,13 +58,20 @@ class AlexaTvApplication : Application() {
         appDiscoveryController = AppDiscoveryController(this, configStore)
         connectionTester = ConnectionTester()
         deviceApiClient = DeviceApiClient()
+        remoteClient = AndroidTvRemoteClient(configStore = configStore, stateStore = stateStore)
 
         val appLauncher = AppLauncherController(this, appDiscoveryController)
-        val audioController = AudioController(this)
-        val mediaController = MediaControlController(this)
-        val navigationAndPower = NavigationAndPowerController(appLauncher)
+        val contentSearch = ContentSearchController(
+            context = this,
+            appDiscovery = appDiscoveryController,
+            appLauncher = appLauncher
+        )
+        val audioController = AudioController(this, remoteClient)
+        val mediaController = MediaControlController(this, remoteClient)
+        val navigationAndPower = NavigationAndPowerController(appLauncher, remoteClient)
         val handlers = AndroidTvCommandHandlers(
             appLauncher = appLauncher,
+            contentSearch = contentSearch,
             audioController = audioController,
             mediaController = mediaController,
             navigationAndPower = navigationAndPower
@@ -73,5 +85,8 @@ class AlexaTvApplication : Application() {
         )
         updateScheduler = UpdateScheduler(this)
         updateScheduler.applySchedule(configStore.loadUpdateConfig())
+
+        // Si el control remoto nativo ya fue emparejado previamente, reconecta automáticamente.
+        remoteClient.connectIfPaired()
     }
 }

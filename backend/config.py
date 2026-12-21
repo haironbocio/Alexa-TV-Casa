@@ -28,6 +28,13 @@ class Settings(BaseSettings):
     alexa_allowed_user_ids: str = Field(default="")
     alexa_verify_signature: bool = Field(default=True)
 
+    # Alexa Smart Home / Entertainment Skill (OAuth 2.0 + AWS Lambda bridge)
+    oauth_client_id: str = Field(default="")
+    oauth_client_secret: str = Field(default="")
+    oauth_login_password: str = Field(default="")
+    lambda_shared_secret: str = Field(default="")
+    smart_home_device_name: str = Field(default="Televisor Android")
+
     public_base_url: str = Field(default="")
     app_latest_version_code: int = Field(default=1, ge=1)
     app_latest_version_name: str = Field(default="0.3.0")
@@ -41,7 +48,15 @@ class Settings(BaseSettings):
 
     @property
     def alexa_configured(self) -> bool:
-        return bool(self.alexa_skill_id.strip())
+        return bool(self.alexa_skill_id.strip()) or self.smart_home_configured
+
+    @property
+    def smart_home_configured(self) -> bool:
+        return bool(self.oauth_client_id.strip() and self.oauth_client_secret.strip())
+
+    @property
+    def effective_oauth_password(self) -> str:
+        return self.oauth_login_password.strip() or self.admin_api_key.strip()
 
     @property
     def allowed_alexa_users(self) -> set[str]:

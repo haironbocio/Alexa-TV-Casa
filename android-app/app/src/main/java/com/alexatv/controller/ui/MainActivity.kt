@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity() {
                     onTestConnection = { viewModel.testConnection() },
                     onRefresh = { viewModel.refreshDiagnosticsAndApps() },
                     onClearLogs = { viewModel.clearLogs() },
-                    onRunCommand = { cmd -> viewModel.executeLocalCommand(cmd) },
+                    onRunCommand = { cmd, payload -> viewModel.executeLocalCommand(cmd, payload) },
                     onSaveConfig = { url, name, boot ->
                         viewModel.saveConnectionSettings(url, name, boot)
                     },
@@ -126,6 +126,9 @@ class MainActivity : ComponentActivity() {
                     },
                     onOpenInstallUnknownAppsSettings = { openInstallUnknownAppsSettings() },
                     onOpenAppInfoSettings = { openAppInfoSettings() },
+                    onStartRemotePairing = { viewModel.startRemotePairing() },
+                    onConfirmRemotePairingPin = { pin -> viewModel.confirmRemotePairingPin(pin) },
+                    onUnpairRemote = { viewModel.unpairRemoteControl() },
                     onCheckUpdatesNow = { viewModel.checkForUpdatesNow() },
                     onDownloadUpdate = { release -> viewModel.downloadUpdate(release) },
                     onInstallDownloadedUpdate = { apkPath -> installDownloadedApk(apkPath) },
@@ -263,7 +266,7 @@ private fun AlexaTvControllerApp(
     onTestConnection: () -> Unit,
     onRefresh: () -> Unit,
     onClearLogs: () -> Unit,
-    onRunCommand: (TvCommand) -> Unit,
+    onRunCommand: (TvCommand, Map<String, String>) -> Unit,
     onSaveConfig: (String, String, Boolean) -> Unit,
     onRegisterDevice: (String, String, Boolean, String) -> Unit,
     onUnregisterDevice: () -> Unit,
@@ -275,6 +278,9 @@ private fun AlexaTvControllerApp(
     onOpenNotificationListenerSettings: () -> Unit,
     onOpenInstallUnknownAppsSettings: () -> Unit,
     onOpenAppInfoSettings: () -> Unit,
+    onStartRemotePairing: () -> Unit,
+    onConfirmRemotePairingPin: (String) -> Unit,
+    onUnpairRemote: () -> Unit,
     onCheckUpdatesNow: () -> Unit,
     onDownloadUpdate: (ReleaseUpdateInfo) -> Unit,
     onInstallDownloadedUpdate: (String) -> Unit,
@@ -352,7 +358,8 @@ private fun AlexaTvControllerApp(
                             onTestConnection = onTestConnection,
                             onRefresh = onRefresh,
                             onClearLogs = onClearLogs,
-                            onOpenPermissions = { onSelectTab(AppTab.PERMISSIONS) }
+                            onOpenPermissions = { onSelectTab(AppTab.PERMISSIONS) },
+                            onOpenUpdates = { onSelectTab(AppTab.UPDATES) }
                         )
                         AppTab.COMMANDS -> CommandsTestScreen(
                             state = state,
@@ -372,6 +379,9 @@ private fun AlexaTvControllerApp(
                             onOpenNotificationListenerSettings = onOpenNotificationListenerSettings,
                             onOpenInstallUnknownAppsSettings = onOpenInstallUnknownAppsSettings,
                             onOpenAppInfoSettings = onOpenAppInfoSettings,
+                            onStartRemotePairing = onStartRemotePairing,
+                            onConfirmRemotePairingPin = onConfirmRemotePairingPin,
+                            onUnpairRemote = onUnpairRemote,
                             onRefresh = onRefresh
                         )
                         AppTab.CONNECTION -> ConnectionConfigScreen(

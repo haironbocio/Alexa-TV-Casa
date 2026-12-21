@@ -51,6 +51,25 @@ class CommandDispatcherTest {
             return ok("CLOSE_ALL_APPS")
         }
 
+        override fun searchAndPlay(
+            query: String,
+            appHint: String,
+            videoId: String,
+            fromBackground: Boolean
+        ): CommandExecutionResult {
+            calls += "searchAndPlay:$query:$appHint:bg=$fromBackground"
+            return ok("SEARCH_AND_PLAY")
+        }
+
+        override fun searchContent(
+            query: String,
+            appHint: String,
+            fromBackground: Boolean
+        ): CommandExecutionResult {
+            calls += "searchContent:$query:$appHint:bg=$fromBackground"
+            return ok("SEARCH_CONTENT")
+        }
+
         override fun goHome(fromBackground: Boolean): CommandExecutionResult {
             calls += "goHome:bg=$fromBackground"
             return ok("GO_HOME")
@@ -66,24 +85,39 @@ class CommandDispatcherTest {
             return ok("OPEN_SETTINGS")
         }
 
-        override fun volumeUp(): CommandExecutionResult {
-            calls += "volumeUp"
+        override fun volumeUp(steps: Int): CommandExecutionResult {
+            calls += "volumeUp:$steps"
             return ok("VOLUME_UP")
         }
 
-        override fun volumeDown(): CommandExecutionResult {
-            calls += "volumeDown"
+        override fun volumeDown(steps: Int): CommandExecutionResult {
+            calls += "volumeDown:$steps"
             return ok("VOLUME_DOWN")
         }
 
-        override fun mute(): CommandExecutionResult {
-            calls += "mute"
+        override fun setVolume(percent: Int): CommandExecutionResult {
+            calls += "setVolume:$percent"
+            return ok("SET_VOLUME")
+        }
+
+        override fun mute(explicitMute: Boolean?): CommandExecutionResult {
+            calls += "mute:$explicitMute"
             return ok("MUTE")
         }
 
-        override fun playPause(): CommandExecutionResult {
-            calls += "playPause"
+        override fun playPause(mode: String): CommandExecutionResult {
+            calls += "playPause:$mode"
             return ok("PLAY_PAUSE")
+        }
+
+        override fun fastForward(): CommandExecutionResult {
+            calls += "fastForward"
+            return ok("FAST_FORWARD")
+        }
+
+        override fun rewind(): CommandExecutionResult {
+            calls += "rewind"
+            return ok("REWIND")
         }
 
         override fun navigate(action: DpadAction): CommandExecutionResult {
@@ -111,24 +145,26 @@ class CommandDispatcherTest {
     }
 
     @Test
-    fun dispatchesAll18OfficialCommandsAndLogsEachExecution() {
+    fun dispatchesAllOfficialCommandsAndLogsEachExecution() {
         val handlers = RecordingHandlers()
         val stateStore = ControllerStateStore()
         val dispatcher = CommandDispatcher(handlers, stateStore)
 
-        assertEquals(22, TvCommand.entries.size)
+        assertEquals(27, TvCommand.entries.size)
 
         TvCommand.entries.forEachIndexed { index, cmd ->
+            val payload = when (cmd) {
+                TvCommand.OPEN_APP, TvCommand.CLOSE_APP -> mapOf("app_name" to "kodi")
+                TvCommand.SEARCH_AND_PLAY, TvCommand.SEARCH_CONTENT -> mapOf("query" to "shakira", "app" to "youtube")
+                TvCommand.SET_VOLUME -> mapOf("level" to "60")
+                else -> emptyMap()
+            }
             val result = dispatcher.dispatch(
                 request = IncomingCommandRequest(
                     commandId = "cmd-$index",
                     command = cmd.name,
                     source = "UnitTest",
-                    payload = if (cmd == TvCommand.OPEN_APP || cmd == TvCommand.CLOSE_APP) {
-                        mapOf("app_name" to "kodi")
-                    } else {
-                        emptyMap()
-                    }
+                    payload = payload
                 ),
                 fromBackground = true
             )
@@ -136,8 +172,8 @@ class CommandDispatcherTest {
             assertEquals(CommandStatus.OK, result.status)
         }
 
-        assertEquals(22, handlers.calls.size)
-        assertEquals(22, stateStore.commandLogs.value.size)
+        assertEquals(27, handlers.calls.size)
+        assertEquals(27, stateStore.commandLogs.value.size)
     }
 
     @Test

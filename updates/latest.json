@@ -1,9 +1,9 @@
 {
-    "version_code":  3,
-    "version_name":  "1.1.0",
-    "apk_url":  "https://github.com/haironbocio/Alexa-TV-Casa/releases/download/v1.1.0/alexa-tv-controller-1.1.0.apk",
-    "sha256":  "714cc01847166fba15034e050f2967d73adc3d0287b109594d219eb7a4bc405c",
-    "changelog":  "v1.1.0: Abrir cualquier app instalada por nombre (Kodi, Chrome, Magis TV, AirScreen, YouTV, ZappTV, Max, Twitch, etc.) + cerrar app actual, cerrar app especifica y cerrar todas las apps.",
+    "version_code":  4,
+    "version_name":  "2.0.0",
+    "apk_url":  "https://github.com/haironbocio/Alexa-TV-Casa/releases/download/v2.0.0/alexa-tv-controller-2.0.0.apk",
+    "sha256":  "dd2c8c0129dc915f15e87f72674126ad0a48b1d7163b640e9ceb27674ca9f0f9",
+    "changelog":  "v2.0.0: Control Remoto Nativo Android TV Remote v2 (navegacion real en YouTube, Netflix, Disney+, Magis TV y todas las apps), busqueda/reproduccion directa en streaming, des-silenciado automatico al subir volumen, WifiLock WSS, banner de actualizaciones al iniciar y soporte Alexa Smart Home (sin rutinas).",
     "mandatory":  false,
-    "published_at":  "2026-12-21T22:22:12Z"
+    "published_at":  "2026-12-21T23:34:25Z"
 }

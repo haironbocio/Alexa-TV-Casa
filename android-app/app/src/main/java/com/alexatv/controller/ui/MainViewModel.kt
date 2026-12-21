@@ -23,6 +23,7 @@ import com.alexatv.controller.model.UpdateCheckInterval
 import com.alexatv.controller.model.UpdateConfig
 import com.alexatv.controller.model.UpdateUiState
 import com.alexatv.controller.network.RegisterDeviceOutcome
+import com.alexatv.controller.remote.RemoteControlStatus
 import com.alexatv.controller.services.ControllerForegroundService
 import com.alexatv.controller.services.TvAccessibilityService
 import com.alexatv.controller.services.TvMediaNotificationListenerService
@@ -53,6 +54,7 @@ data class MainUiState(
     val isRegisteringDevice: Boolean = false,
     val accessibilityConnected: Boolean = false,
     val mediaListenerConnected: Boolean = false,
+    val remoteControlStatus: RemoteControlStatus = RemoteControlStatus(),
     val lastCommandResult: CommandExecutionResult? = null,
     val updateConfig: UpdateConfig = UpdateConfig(),
     val updateState: UpdateUiState = UpdateUiState(
@@ -71,6 +73,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val appDiscovery = app.appDiscoveryController
     private val connectionTester = app.connectionTester
     private val deviceApiClient = app.deviceApiClient
+    private val remoteClient = app.remoteClient
     private val commandDispatcher = app.commandDispatcher
     private val updateManager = app.updateManager
     private val updateScheduler = app.updateScheduler
@@ -108,11 +111,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val phase3Flow = combine(
         TvAccessibilityService.isConnected,
         TvMediaNotificationListenerService.isConnected,
+        remoteClient.status,
         _lastCommandResult,
-        _updateConfig,
-        stateStore.updateState
-    ) { a11y, media, lastCmd, updCfg, updState ->
-        Phase3Slice(a11y, media, lastCmd, updCfg, updState)
+        combine(_updateConfig, stateStore.updateState) { cfg, st -> cfg to st }
+    ) { a11y, media, remoteSt, lastCmd, upd ->
+        Phase3Slice(a11y, media, remoteSt, lastCmd, upd.first, upd.second)
     }
 
     val uiState: StateFlow<MainUiState> = combine(
@@ -135,6 +138,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isRegisteringDevice = loc.isRegisteringDevice,
             accessibilityConnected = p3.accessibilityConnected,
             mediaListenerConnected = p3.mediaListenerConnected,
+            remoteControlStatus = p3.remoteControlStatus,
             lastCommandResult = p3.lastCommandResult,
             updateConfig = p3.updateConfig,
             updateState = p3.updateState,
@@ -152,6 +156,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         refreshDiagnosticsAndApps()
+        runSilentStartupUpdateCheck()
+    }
+
+    private fun runSilentStartupUpdateCheck() {
+        val updCfg = configStore.loadUpdateConfig()
+        if (!updCfg.autoCheckEnabled) return
+        viewModelScope.launch {
+            updateManager.checkForUpdates(source = "Inicio")
+            _updateConfig.value = configStore.loadUpdateConfig()
+        }
+    }
+
+    fun startRemotePairing() {
+        viewModelScope.launch {
+            val res = remoteClient.startPairing()
+            _userMessage.value = res.fold(
+                onSuccess = { it },
+                onFailure = { it.message ?: "No se pudo iniciar el emparejamiento del control nativo." }
+            )
+        }
+    }
+
+    fun confirmRemotePairingPin(pin: String) {
+        viewModelScope.launch {
+            val res = remoteClient.confirmPairingPin(pin)
+            _userMessage.value = res.fold(
+                onSuccess = { it },
+                onFailure = { it.message ?: "PIN incorrecto o sesión expirada." }
+            )
+        }
+    }
+
+    fun unpairRemoteControl() {
+        remoteClient.unpair()
+        _userMessage.value = "Control remoto nativo desvinculado."
     }
 
     fun refreshDiagnosticsAndApps() {
@@ -178,17 +217,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun executeLocalCommand(command: TvCommand) {
-        val result = commandDispatcher.dispatch(
-            request = IncomingCommandRequest(
-                commandId = UUID.randomUUID().toString(),
-                command = command.name,
-                source = "Prueba Local"
-            ),
-            fromBackground = false
-        )
-        _lastCommandResult.value = result
-        _userMessage.value = "${result.status.name}: ${result.message}"
+    fun executeLocalCommand(command: TvCommand, payload: Map<String, String> = emptyMap()) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                commandDispatcher.dispatch(
+                    request = IncomingCommandRequest(
+                        commandId = UUID.randomUUID().toString(),
+                        command = command.name,
+                        source = "Prueba Local",
+                        payload = payload
+                    ),
+                    fromBackground = false
+                )
+            }
+            _lastCommandResult.value = result
+            _userMessage.value = "${result.status.name}: ${result.message}"
+        }
     }
 
     fun testConnection() {
@@ -453,6 +497,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private data class Phase3Slice(
         val accessibilityConnected: Boolean,
         val mediaListenerConnected: Boolean,
+        val remoteControlStatus: RemoteControlStatus,
         val lastCommandResult: CommandExecutionResult?,
         val updateConfig: UpdateConfig,
         val updateState: UpdateUiState
