@@ -342,3 +342,19 @@ def test_alexa_end_to_end_intents_with_live_tvbox_websocket(tmp_path: Path):
             )
             assert cmd == "CLOSE_ALL_APPS"
             assert "Cerrando las aplicaciones abiertas en el televisor." in body["response"]["outputSpeech"]["ssml"]
+
+
+def test_random_blessing_appended_only_on_success():
+    from handlers.skill_handlers import build_speech_for_result
+
+    ok_res = {"success": True, "status": "OK", "command": "OPEN_YOUTUBE", "message": "Abriendo YouTube"}
+    with_blessing = build_speech_for_result(ok_res, "Abriendo YouTube en el televisor.", blessing_probability=1.0)
+    assert "Abriendo YouTube en el televisor." in with_blessing
+    assert "bendiciones" in with_blessing.lower()
+
+    without_blessing = build_speech_for_result(ok_res, "Abriendo YouTube en el televisor.", blessing_probability=0.0)
+    assert without_blessing == "Abriendo YouTube en el televisor."
+
+    err_res = {"success": False, "status": "DEVICE_OFFLINE", "command": "OPEN_YOUTUBE"}
+    err_speech = build_speech_for_result(err_res, "Abriendo YouTube en el televisor.", blessing_probability=1.0)
+    assert "bendiciones" not in err_speech.lower()

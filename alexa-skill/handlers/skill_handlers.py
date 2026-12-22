@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import random
 import unicodedata
 from typing import Any, Callable
 
@@ -147,7 +148,30 @@ SYSTEM_SLOT_TO_COMMAND: dict[str, tuple[str, str]] = {
 }
 
 
-def build_speech_for_result(result: dict[str, Any], default_success_speech: str) -> str:
+BLESSING_PROBABILITY = 0.35
+BLESSING_PHRASES = (
+    "Bendiciones, muy bien.",
+    "Muy bien, bendiciones.",
+)
+
+
+def maybe_append_blessing(speech: str, probability: float = BLESSING_PROBABILITY) -> str:
+    """Agrega al azar 'Bendiciones, muy bien.' al final de respuestas exitosas."""
+    clean = speech.strip()
+    if not clean:
+        return clean
+    if not clean.endswith((".", "!", "?")):
+        clean = f"{clean}."
+    if probability > 0 and random.random() < probability:
+        return f"{clean} {random.choice(BLESSING_PHRASES)}"
+    return clean
+
+
+def build_speech_for_result(
+    result: dict[str, Any],
+    default_success_speech: str,
+    blessing_probability: float = BLESSING_PROBABILITY,
+) -> str:
     """Construye respuestas naturales en español basadas en el resultado REAL del TV Box."""
     if result.get("success"):
         status = str(result.get("status", "OK")).upper()
@@ -162,8 +186,9 @@ def build_speech_for_result(result: dict[str, Any], default_success_speech: str)
         }:
             real_msg = str(result.get("message", "")).strip()
             if real_msg:
-                return real_msg if real_msg.endswith(".") else f"{real_msg}."
-        return default_success_speech
+                base = real_msg if real_msg.endswith(".") else f"{real_msg}."
+                return maybe_append_blessing(base, probability=blessing_probability)
+        return maybe_append_blessing(default_success_speech, probability=blessing_probability)
 
     status = str(result.get("status", "ERROR")).upper()
     if status == "DEVICE_OFFLINE":
