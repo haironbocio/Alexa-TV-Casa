@@ -133,7 +133,7 @@ fun PermissionsScreen(
                             tint = remoteColor
                         )
                         Text(
-                            text = "0. Control Remoto Nativo (Android TV Remote v2)",
+                            text = "Opcional: Android TV Remote v2 (solo TV Box que permitan conexión local en puerto 6466)",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )

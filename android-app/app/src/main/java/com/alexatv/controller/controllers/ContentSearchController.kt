@@ -35,8 +35,9 @@ class ContentSearchController(
     private val appDiscovery: AppDiscoveryController,
     private val appLauncher: AppLauncherController,
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(2200, TimeUnit.MILLISECONDS)
-        .readTimeout(2500, TimeUnit.MILLISECONDS)
+        .connectTimeout(1500, TimeUnit.MILLISECONDS)
+        .readTimeout(1500, TimeUnit.MILLISECONDS)
+        .callTimeout(2000, TimeUnit.MILLISECONDS)
         .followRedirects(true)
         .build()
 ) {
@@ -257,8 +258,22 @@ class ContentSearchController(
         return runCatching {
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
-                val html = response.body?.string().orEmpty()
-                extractFirstYoutubeVideoId(html)
+                val stream = response.body?.byteStream() ?: return null
+                val buf = ByteArray(16 * 1024)
+                val sb = StringBuilder()
+                var totalRead = 0
+                while (totalRead < 350_000) {
+                    val n = stream.read(buf)
+                    if (n <= 0) break
+                    totalRead += n
+                    sb.append(String(buf, 0, n, Charsets.UTF_8))
+                    val primary = VIDEO_ID_REGEX.find(sb)?.groupValues?.getOrNull(1)
+                    if (!primary.isNullOrBlank()) return primary
+                    if (sb.length > 8192) {
+                        sb.delete(0, sb.length - 2048)
+                    }
+                }
+                extractFirstYoutubeVideoId(sb.toString())
             }
         }.getOrNull()
     }

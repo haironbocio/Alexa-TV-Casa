@@ -13,7 +13,7 @@ from main import create_app
 
 def _build_smart_home_client(tmp_path: Path) -> TestClient:
     settings = Settings(
-        app_env="development",
+        app_env="test",
         admin_api_key="test-admin-key-super-secret",
         pairing_secret="test-pairing-secret-super-secret",
         database_path=str(tmp_path / "smart_home_test.db"),

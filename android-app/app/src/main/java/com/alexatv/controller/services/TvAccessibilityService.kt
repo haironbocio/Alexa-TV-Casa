@@ -1,6 +1,9 @@
 package com.alexatv.controller.services
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.graphics.Rect
 import android.os.Build
 import android.util.Log
 import android.view.View
@@ -24,11 +27,12 @@ enum class DpadAction {
 /**
  * Servicio oficial de Accesibilidad de Android para ejecutar acciones globales públicas:
  * - GLOBAL_ACTION_HOME / GLOBAL_ACTION_BACK
- * - GLOBAL_ACTION_DPAD_UP/DOWN/LEFT/RIGHT/CENTER (introducidas oficialmente en Android 13 / API 33)
- * - GLOBAL_ACTION_LOCK_SCREEN (API 28+) para suspensión/bloqueo de pantalla
- *
- * No intercepta teclas del control remoto físico (canRequestFilterKeyEvents=false) para no interferir
- * con el botón OK del mando original del TV Box.
+ * - GLOBAL_ACTION_DPAD_UP/DOWN/LEFT/RIGHT/CENTER (Android 13 / API 33+)
+ * - Soporte en API < 33 para:
+ *   1) Apps TV con rejilla de foco 3x3 (motor Cobalt de YouTube TV).
+ *   2) Navegación de foco estándar (focusSearch + ACTION_FOCUS / ACTION_CLICK).
+ *   3) Toque sobre el nodo enfocado mediante GestureDescription (API 24+).
+ * - GLOBAL_ACTION_LOCK_SCREEN (API 28+) para suspensión/bloqueo de pantalla.
  */
 class TvAccessibilityService : AccessibilityService() {
 
@@ -40,7 +44,6 @@ class TvAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Rastreamos livianamente la última app activa en pantalla para soportar CLOSE_CURRENT_APP
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString()?.trim().orEmpty()
             if (pkg.isNotEmpty() && !IGNORED_PACKAGES.contains(pkg) && !pkg.contains("launcher")) {
@@ -136,7 +139,7 @@ class TvAccessibilityService : AccessibilityService() {
             }
         }
 
-        // Fallback real y limitado para dispositivos cuyo firmware reporte API < 33
+        // Ruta real de compatibilidad para API < 33 (ej. TV Box con SDK_INT=29)
         return executeLegacyFocusFallback(action, cmdName)
     }
 
@@ -159,7 +162,6 @@ class TvAccessibilityService : AccessibilityService() {
                 detail = "Ejecutado con GLOBAL_ACTION_LOCK_SCREEN. El apagado de la TV por HDMI-CEC depende del firmware del TV Box."
             )
         } else {
-            // Intentamos abrir el diálogo de energía del sistema como alternativa real no simulada
             val dialogOpened = performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
             if (dialogOpened) {
                 CommandExecutionResult(
@@ -173,7 +175,7 @@ class TvAccessibilityService : AccessibilityService() {
                     command = "POWER_OFF",
                     status = CommandStatus.UNSUPPORTED,
                     message = "Este TV Box no permite apagar o suspender desde apps de terceros",
-                    detail = "Ni GLOBAL_ACTION_LOCK_SCREEN ni GLOBAL_ACTION_POWER_DIALOG fueron aceptados. Usa HDMI-CEC nativo o emisor IR externo."
+                    detail = "Usa Samsung SmartThings en Alexa para encender o apagar el televisor."
                 )
             }
         }
@@ -186,30 +188,53 @@ class TvAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return CommandExecutionResult(
             command = cmdName,
             status = CommandStatus.UNSUPPORTED,
-            message = "Navegación D-pad requiere Android 13 (API 33) real",
-            detail = "SDK_INT=${Build.VERSION.SDK_INT} (< 33) y no hay árbol de ventana activo accesible."
+            message = "No hay ventana activa accesible en API ${Build.VERSION.SDK_INT}",
+            detail = "rootInActiveWindow devolvió null."
         )
 
-        val currentFocus = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        // 1. Detectar rejilla 3x3 direccional (YouTube TV / motor Cobalt)
+        val cobaltPad = findCobalt3x3FocusPad(root)
+        if (cobaltPad != null) {
+            val cobaltResult = executeOnCobaltPad(cobaltPad, action, cmdName)
+            if (cobaltResult != null) return cobaltResult
+        }
+
+        // 2. Navegación estándar por árbol de foco de Android TV
+        var currentFocus = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             ?: root.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
 
+        if (currentFocus == null) {
+            currentFocus = findFirstFocusableNode(root)
+            currentFocus?.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        }
+
         if (action == DpadAction.SELECT) {
-            val clicked = currentFocus?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
-            return if (clicked) {
-                CommandExecutionResult(
-                    command = cmdName,
-                    status = CommandStatus.OK,
-                    message = "Elemento seleccionado (modo compatibilidad API < 33)",
-                    detail = "Ejecutado mediante ACTION_CLICK sobre el nodo enfocado."
-                )
-            } else {
-                CommandExecutionResult(
-                    command = cmdName,
-                    status = CommandStatus.UNSUPPORTED,
-                    message = "No se pudo seleccionar en modo compatibilidad (API ${Build.VERSION.SDK_INT})",
-                    detail = "Sin nodo enfocable clicable; GLOBAL_ACTION_DPAD_CENTER requiere API 33 real."
-                )
+            if (currentFocus != null) {
+                if (tryClickNodeOrParent(currentFocus)) {
+                    return CommandExecutionResult(
+                        command = cmdName,
+                        status = CommandStatus.OK,
+                        message = "Elemento seleccionado",
+                        detail = "Ejecutado mediante ACTION_CLICK sobre el nodo enfocado."
+                    )
+                }
+                val rect = Rect()
+                currentFocus.getBoundsInScreen(rect)
+                if (!rect.isEmpty && dispatchTapGesture(rect.exactCenterX(), rect.exactCenterY())) {
+                    return CommandExecutionResult(
+                        command = cmdName,
+                        status = CommandStatus.OK,
+                        message = "Elemento seleccionado",
+                        detail = "Ejecutado mediante toque de accesibilidad en (${rect.centerX()}, ${rect.centerY()})."
+                    )
+                }
             }
+            return CommandExecutionResult(
+                command = cmdName,
+                status = CommandStatus.UNSUPPORTED,
+                message = "No se encontró un elemento seleccionable en la pantalla actual (API ${Build.VERSION.SDK_INT})",
+                detail = "La app activa no expone foco clicable."
+            )
         }
 
         val viewDirection = when (action) {
@@ -224,12 +249,23 @@ class TvAccessibilityService : AccessibilityService() {
         val focused = nextNode?.performAction(AccessibilityNodeInfo.ACTION_FOCUS) == true ||
             nextNode?.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS) == true
 
-        return if (focused) {
+        if (focused) {
+            return CommandExecutionResult(
+                command = cmdName,
+                status = CommandStatus.OK,
+                message = "Foco movido ($cmdName)",
+                detail = "Ejecutado vía AccessibilityNodeInfo.focusSearch."
+            )
+        }
+
+        // 3. Fallback con gesto direccional (API 24+) para listas desplazables si no hubo focusSearch
+        val swiped = dispatchDirectionalSwipe(action)
+        return if (swiped) {
             CommandExecutionResult(
                 command = cmdName,
                 status = CommandStatus.OK,
-                message = "Foco movido (modo compatibilidad API < 33)",
-                detail = "Ejecutado vía AccessibilityNodeInfo.focusSearch."
+                message = "Desplazamiento enviado ($cmdName)",
+                detail = "Ejecutado vía AccessibilityService.dispatchGesture (modo compatibilidad API ${Build.VERSION.SDK_INT})."
             )
         } else {
             CommandExecutionResult(
@@ -239,6 +275,156 @@ class TvAccessibilityService : AccessibilityService() {
                 detail = "Se requiere Android 13 real (API 33) para GLOBAL_ACTION_DPAD_*."
             )
         }
+    }
+
+    /**
+     * YouTube TV (motor Cobalt) expone una vista contenedora con 9 hijos enfocables de 10x10 px
+     * dispuestos en cuadrícula 3x3 en [0..30, 0..30] para trasladar cambios de foco a eventos D-pad.
+     */
+    private fun findCobalt3x3FocusPad(node: AccessibilityNodeInfo, depth: Int = 0): AccessibilityNodeInfo? {
+        if (depth > 8) return null
+        if (node.childCount == 9) {
+            var allSmallFocusable = true
+            val rect = Rect()
+            for (i in 0 until 9) {
+                val child = node.getChild(i)
+                if (child == null || !child.isFocusable) {
+                    allSmallFocusable = false
+                    break
+                }
+                child.getBoundsInScreen(rect)
+                if (rect.width() !in 1..40 || rect.height() !in 1..40) {
+                    allSmallFocusable = false
+                    break
+                }
+            }
+            if (allSmallFocusable) return node
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val found = findCobalt3x3FocusPad(child, depth + 1)
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun executeOnCobaltPad(
+        pad: AccessibilityNodeInfo,
+        action: DpadAction,
+        cmdName: String
+    ): CommandExecutionResult? {
+        val center = pad.getChild(4) ?: return null
+        if (action == DpadAction.SELECT) {
+            val clicked = center.performAction(AccessibilityNodeInfo.ACTION_CLICK) ||
+                pad.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            if (clicked) {
+                return CommandExecutionResult(
+                    command = cmdName,
+                    status = CommandStatus.OK,
+                    message = "Elemento seleccionado en YouTube",
+                    detail = "Ejecutado vía rejilla de foco 3x3 de YouTube TV (ACTION_CLICK)."
+                )
+            }
+            // Fallback toque central sobre el primer resultado enfocado
+            val tapped = dispatchTapGesture(640f, 360f)
+            return if (tapped) {
+                CommandExecutionResult(
+                    command = cmdName,
+                    status = CommandStatus.OK,
+                    message = "Selección enviada a YouTube",
+                    detail = "Ejecutado vía dispatchGesture en YouTube TV."
+                )
+            } else {
+                null
+            }
+        }
+
+        val targetIndex = when (action) {
+            DpadAction.UP -> 1
+            DpadAction.LEFT -> 3
+            DpadAction.RIGHT -> 5
+            DpadAction.DOWN -> 7
+            DpadAction.SELECT -> 4
+        }
+        val target = pad.getChild(targetIndex) ?: return null
+        center.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val moved = target.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        if (moved) {
+            return CommandExecutionResult(
+                command = cmdName,
+                status = CommandStatus.OK,
+                message = "Navegación ejecutada en YouTube ($cmdName)",
+                detail = "Ejecutado vía rejilla de foco 3x3 de YouTube TV (nodo 4 -> nodo $targetIndex)."
+            )
+        }
+        return null
+    }
+
+    private fun findFirstFocusableNode(node: AccessibilityNodeInfo, depth: Int = 0): AccessibilityNodeInfo? {
+        if (depth > 10) return null
+        if (node.isFocusable && node.isVisibleToUser) return node
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val found = findFirstFocusableNode(child, depth + 1)
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun tryClickNodeOrParent(node: AccessibilityNodeInfo): Boolean {
+        var cur: AccessibilityNodeInfo? = node
+        var hops = 0
+        while (cur != null && hops < 5) {
+            if (cur.isClickable && cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                return true
+            }
+            cur = cur.parent
+            hops++
+        }
+        return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
+    private fun dispatchTapGesture(x: Float, y: Float): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
+        val path = Path().apply { moveTo(x, y) }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 60L)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        return runCatching { dispatchGesture(gesture, null, null) }.getOrDefault(false)
+    }
+
+    private fun dispatchDirectionalSwipe(action: DpadAction): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
+        val metrics = resources.displayMetrics
+        val cx = metrics.widthPixels / 2f
+        val cy = metrics.heightPixels / 2f
+        val dx = metrics.widthPixels * 0.25f
+        val dy = metrics.heightPixels * 0.25f
+        val path = Path().apply {
+            when (action) {
+                DpadAction.UP -> {
+                    moveTo(cx, cy - dy / 2)
+                    lineTo(cx, cy + dy)
+                }
+                DpadAction.DOWN -> {
+                    moveTo(cx, cy + dy / 2)
+                    lineTo(cx, cy - dy)
+                }
+                DpadAction.LEFT -> {
+                    moveTo(cx - dx / 2, cy)
+                    lineTo(cx + dx, cy)
+                }
+                DpadAction.RIGHT -> {
+                    moveTo(cx + dx / 2, cy)
+                    lineTo(cx - dx, cy)
+                }
+                DpadAction.SELECT -> {
+                    moveTo(cx, cy)
+                }
+            }
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 180L)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        return runCatching { dispatchGesture(gesture, null, null) }.getOrDefault(false)
     }
 
     companion object {

@@ -58,7 +58,7 @@ class AlexaTvApplication : Application() {
         appDiscoveryController = AppDiscoveryController(this, configStore)
         connectionTester = ConnectionTester()
         deviceApiClient = DeviceApiClient()
-        remoteClient = AndroidTvRemoteClient(configStore = configStore, stateStore = stateStore)
+        remoteClient = AndroidTvRemoteClient(context = this, configStore = configStore, stateStore = stateStore)
 
         val appLauncher = AppLauncherController(this, appDiscoveryController)
         val contentSearch = ContentSearchController(

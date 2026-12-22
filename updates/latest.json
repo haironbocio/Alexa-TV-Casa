@@ -1,9 +1,9 @@
 {
-    "version_code":  4,
-    "version_name":  "2.0.0",
-    "apk_url":  "https://github.com/haironbocio/Alexa-TV-Casa/releases/download/v2.0.0/alexa-tv-controller-2.0.0.apk",
-    "sha256":  "dd2c8c0129dc915f15e87f72674126ad0a48b1d7163b640e9ceb27674ca9f0f9",
-    "changelog":  "v2.0.0: Control Remoto Nativo Android TV Remote v2 (navegacion real en YouTube, Netflix, Disney+, Magis TV y todas las apps), busqueda/reproduccion directa en streaming, des-silenciado automatico al subir volumen, WifiLock WSS, banner de actualizaciones al iniciar y soporte Alexa Smart Home (sin rutinas).",
+    "version_code":  8,
+    "version_name":  "2.0.4",
+    "apk_url":  "https://github.com/haironbocio/Alexa-TV-Casa/releases/download/v2.0.4/alexa-tv-controller-2.0.4.apk",
+    "sha256":  "212436df09449682247b2fd8f94a50ba5a0000ba74d2bd08f0068bbabf2aeeb1",
+    "changelog":  "v2.0.4: Resolucion rapida de video YouTube en la nube (reproduccion directa sin timeout), navegacion mejorada en YouTube TV y gestos de accesibilidad, des-silenciado automatico al subir volumen, WifiLock WSS y banner de actualizaciones.",
     "mandatory":  false,
-    "published_at":  "2026-12-21T23:34:25Z"
+    "published_at":  "2026-12-22T15:18:21Z"
 }

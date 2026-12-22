@@ -6,6 +6,7 @@ from config import Settings
 from schemas import CommandResponse, TvCommand
 from services.connection_manager import ConnectionManager
 from services.device_store import DeviceStore
+from services.youtube_resolver import resolve_youtube_video_id
 
 
 class CommandService:
@@ -88,12 +89,24 @@ class CommandService:
                 message=message,
             )
 
+        enriched_payload = dict(payload or {})
+        if (
+            command == TvCommand.SEARCH_AND_PLAY
+            and enriched_payload.get("query")
+            and not enriched_payload.get("video_id")
+            and enriched_payload.get("app", "").strip().lower() in {"", "youtube", "you tube", "yt"}
+            and self.settings.app_env.lower() != "test"
+        ):
+            resolved_id = await resolve_youtube_video_id(enriched_payload["query"], timeout_seconds=2.5)
+            if resolved_id:
+                enriched_payload["video_id"] = resolved_id
+
         outcome = await self.connection_manager.send_command_and_wait(
             device_id=target_id,
             command_id=command_id,
             command=command.value,
             source=source,
-            payload=payload or {},
+            payload=enriched_payload,
             timeout_seconds=self.settings.command_timeout_seconds,
         )
 

@@ -1,5 +1,6 @@
 package com.alexatv.controller.remote
 
+import android.content.Context
 import android.util.Log
 import com.alexatv.controller.model.CommandLogEntry
 import com.alexatv.controller.network.DeviceConfigStore
@@ -47,9 +48,11 @@ data class RemoteControlStatus(
  * sin root y sin depender de AccessibilityService.
  */
 class AndroidTvRemoteClient(
+    context: Context,
     private val configStore: DeviceConfigStore,
     private val stateStore: ControllerStateStore
 ) {
+    private val pairingOverlay = RemotePairingOverlay(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val writeExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "AndroidTvRemoteWriter").apply { isDaemon = true }
@@ -174,12 +177,28 @@ class AndroidTvRemoteClient(
             // Dejamos timeout amplio para que el usuario ingrese el PIN tranquilamente
             socket.soTimeout = 90_000
 
-            val msg = "Código PIN mostrado en la TV. Introdúcelo aquí (6 caracteres) y pulsa Confirmar PIN."
+            val msg = "Código PIN mostrado en la TV. Introdúcelo en la barra inferior (6 caracteres) y pulsa Confirmar PIN."
             _status.value = RemoteControlStatus(
                 phase = RemoteControlPhase.PAIRING_WAITING_PIN,
                 isPaired = false,
                 isConnected = false,
                 detail = msg
+            )
+            pairingOverlay.show(
+                onConfirmPin = { enteredPin ->
+                    scope.launch {
+                        confirmPairingPin(enteredPin)
+                    }
+                },
+                onCancel = {
+                    closePairingSocket()
+                    _status.value = RemoteControlStatus(
+                        phase = RemoteControlPhase.UNPAIRED,
+                        isPaired = configStore.isRemotePaired(),
+                        isConnected = false,
+                        detail = "Emparejamiento cancelado."
+                    )
+                }
             )
             stateStore.appendLog(
                 CommandLogEntry(
@@ -250,6 +269,7 @@ class AndroidTvRemoteClient(
             }
 
             closePairingSocket()
+            pairingOverlay.dismiss()
             configStore.setRemotePaired(true)
 
             val okMsg = "Control remoto nativo emparejado correctamente. Conectando canal de control..."
@@ -268,15 +288,20 @@ class AndroidTvRemoteClient(
                 )
             )
 
+            // Dar 800ms a Android TV Remote Service para guardar y recargar el truststore del puerto 6466.
+            delay(800L)
             connectIfPaired()
             okMsg
         }.onFailure { ex ->
             Log.w(TAG, "Fallo confirmando PIN Remote v2: ${ex.message}", ex)
             val isBadPinFormat = ex is IllegalArgumentException
+            val reason = ex.message ?: "Error verificando el PIN"
             if (!isBadPinFormat) {
                 closePairingSocket()
+                pairingOverlay.dismiss()
+            } else {
+                pairingOverlay.updateStatus(reason, isError = true)
             }
-            val reason = ex.message ?: "Error verificando el PIN"
             _status.value = RemoteControlStatus(
                 phase = if (isBadPinFormat) RemoteControlPhase.PAIRING_WAITING_PIN else RemoteControlPhase.ERROR,
                 isPaired = configStore.isRemotePaired(),
@@ -307,19 +332,28 @@ class AndroidTvRemoteClient(
 
         controlLoopJob = scope.launch {
             var retryDelayMs = 1_000L
+            var consecutiveAuthFailures = 0
             while (isActive && configStore.isRemotePaired()) {
                 val result = runControlSession()
                 if (!configStore.isRemotePaired()) break
 
+                if (result.connectedOnce) {
+                    consecutiveAuthFailures = 0
+                    retryDelayMs = 1_000L
+                }
+
                 if (result.authRejected) {
-                    configStore.setRemotePaired(false)
-                    _status.value = RemoteControlStatus(
-                        phase = RemoteControlPhase.UNPAIRED,
-                        isPaired = false,
-                        isConnected = false,
-                        detail = "El TV Box solicitó volver a emparejar el control nativo."
-                    )
-                    break
+                    consecutiveAuthFailures++
+                    if (consecutiveAuthFailures >= 3) {
+                        configStore.setRemotePaired(false)
+                        _status.value = RemoteControlStatus(
+                            phase = RemoteControlPhase.UNPAIRED,
+                            isPaired = false,
+                            isConnected = false,
+                            detail = "El TV Box rechazó el certificado en el puerto 6466 tras 3 intentos. Pulsa Iniciar emparejamiento."
+                        )
+                        break
+                    }
                 }
 
                 _status.value = RemoteControlStatus(
@@ -335,6 +369,7 @@ class AndroidTvRemoteClient(
     }
 
     fun unpair() {
+        pairingOverlay.dismiss()
         closePairingSocket()
         stopControlLoop()
         configStore.clearRemotePairing()
@@ -385,10 +420,14 @@ class AndroidTvRemoteClient(
         }
     }
 
-    private data class SessionExit(val authRejected: Boolean = false)
+    private data class SessionExit(
+        val authRejected: Boolean = false,
+        val connectedOnce: Boolean = false
+    )
 
     private fun runControlSession(): SessionExit {
         var authRejected = false
+        var connectedOnce = false
         try {
             val identity = getOrCreateIdentity()
             val sslCtx = SelfSignedCertGenerator.createLocalMtlsContext(identity)
@@ -428,6 +467,7 @@ class AndroidTvRemoteClient(
                     is RemoteProtoCodec.RemoteServerFrame.Start -> {
                         if (!controlReady) {
                             controlReady = true
+                            connectedOnce = true
                             _status.value = RemoteControlStatus(
                                 phase = RemoteControlPhase.CONNECTED,
                                 isPaired = true,
@@ -458,7 +498,7 @@ class AndroidTvRemoteClient(
         } finally {
             closeControlSocket()
         }
-        return SessionExit(authRejected = authRejected)
+        return SessionExit(authRejected = authRejected, connectedOnce = connectedOnce)
     }
 
     private fun closePairingSocket() {

@@ -164,9 +164,8 @@ fun DashboardScreen(
             }
         }
 
-        // Alertas reales de hardware / Control Remoto Nativo
-        val needsRemotePairing = !state.remoteControlStatus.isConnected && !state.diagnostics.supportsApi33DpadActions
-        if (needsRemotePairing || !state.diagnostics.drawOverlaysGranted) {
+        // Alertas reales de hardware / permisos
+        if (!state.diagnostics.drawOverlaysGranted || !state.accessibilityConnected) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -187,9 +186,9 @@ fun DashboardScreen(
                             tint = StatusAmber
                         )
                         Column(modifier = Modifier.weight(1f)) {
-                            if (needsRemotePairing) {
+                            if (!state.accessibilityConnected) {
                                 Text(
-                                    text = "Empareja el Control Remoto Nativo (1 sola vez con PIN) para navegar dentro de YouTube, Netflix, Disney+ y todas las apps (API ${state.diagnostics.sdkInt}).",
+                                    text = "Activa el Servicio de Accesibilidad para habilitar navegación, Atrás, Inicio y cierre de apps.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -203,7 +202,7 @@ fun DashboardScreen(
                             }
                         }
                         TvFocusButton(
-                            text = if (needsRemotePairing) "Emparejar" else "Ver permisos",
+                            text = "Ver permisos",
                             primary = false,
                             onClick = onOpenPermissions
                         )

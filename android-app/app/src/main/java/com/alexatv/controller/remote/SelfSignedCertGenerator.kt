@@ -6,8 +6,8 @@ import java.math.BigInteger
 import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.KeyPairGenerator
-import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.Principal
 import java.security.PrivateKey
 import java.security.SecureRandom
 import java.security.Signature
@@ -15,15 +15,18 @@ import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.PKCS8EncodedKeySpec
+import java.net.Socket
 import java.text.SimpleDateFormat
 import java.util.Base64
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.KeyManager
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLEngine
 import javax.net.ssl.TrustManager
+import javax.net.ssl.X509ExtendedKeyManager
 import javax.net.ssl.X509TrustManager
 
 data class ClientIdentity(
@@ -42,6 +45,7 @@ object SelfSignedCertGenerator {
 
     private val OID_SHA256_WITH_RSA = intArrayOf(1, 2, 840, 113549, 1, 1, 11)
     private val OID_COMMON_NAME = intArrayOf(2, 5, 4, 3)
+    private val OID_BASIC_CONSTRAINTS = intArrayOf(2, 5, 29, 19)
 
     fun generate(commonName: String = "AlexaTVController"): ClientIdentity {
         val kpg = KeyPairGenerator.getInstance("RSA")
@@ -80,24 +84,42 @@ object SelfSignedCertGenerator {
     }
 
     /**
-     * Construye un SSLContext mTLS usando la identidad del cliente y captura el certificado X.509
-     * del servicio local Android TV Remote Service (127.0.0.1:6466 / 6467).
+     * Construye un SSLContext mTLS usando un X509ExtendedKeyManager que SIEMPRE presenta el
+     * certificado cliente autofirmado (equivalente a OpenSSL load_cert_chain) sin filtrarlo por
+     * el campo issuers del CertificateRequest del servidor en el puerto 6466.
      */
     fun createLocalMtlsContext(
         identity: ClientIdentity,
         onServerCertCaptured: ((X509Certificate) -> Unit)? = null
     ): SSLContext {
-        val keyStore = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
-            load(null, null)
-            setKeyEntry(
-                "client",
-                identity.privateKey,
-                CharArray(0),
+        val alwaysSendClientKeyManager = object : X509ExtendedKeyManager() {
+            override fun getClientAliases(keyType: String?, issuers: Array<out Principal>?): Array<String> =
+                arrayOf("client")
+
+            override fun chooseClientAlias(
+                keyType: Array<out String>?,
+                issuers: Array<out Principal>?,
+                socket: Socket?
+            ): String = "client"
+
+            override fun chooseEngineClientAlias(
+                keyType: Array<out String>?,
+                issuers: Array<out Principal>?,
+                engine: SSLEngine?
+            ): String = "client"
+
+            override fun getServerAliases(keyType: String?, issuers: Array<out Principal>?): Array<String>? = null
+
+            override fun chooseServerAlias(
+                keyType: String?,
+                issuers: Array<out Principal>?,
+                socket: Socket?
+            ): String? = null
+
+            override fun getCertificateChain(alias: String?): Array<X509Certificate> =
                 arrayOf(identity.certificate)
-            )
-        }
-        val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
-            init(keyStore, CharArray(0))
+
+            override fun getPrivateKey(alias: String?): PrivateKey = identity.privateKey
         }
 
         val capturingTrustManager = object : X509TrustManager {
@@ -112,7 +134,11 @@ object SelfSignedCertGenerator {
         }
 
         return SSLContext.getInstance("TLS").apply {
-            init(kmf.keyManagers, arrayOf<TrustManager>(capturingTrustManager), SecureRandom())
+            init(
+                arrayOf<KeyManager>(alwaysSendClientKeyManager),
+                arrayOf<TrustManager>(capturingTrustManager),
+                SecureRandom()
+            )
         }
     }
 
@@ -201,6 +227,13 @@ object SelfSignedCertGenerator {
         )
         // [0] EXPLICIT INTEGER 2 (X.509 v3)
         val versionField = derExplicitTag(0, derInteger(BigInteger.valueOf(2)))
+        // [3] EXPLICIT Extensions { BasicConstraints(CA=TRUE, pathLen=0) }
+        val basicConstraintsValue = derSequence(byteArrayOf(0x01, 0x01, 0xFF.toByte()), derInteger(BigInteger.ZERO))
+        val basicConstraintsExt = derSequence(
+            derOid(OID_BASIC_CONSTRAINTS),
+            derOctetString(basicConstraintsValue)
+        )
+        val extensionsField = derExplicitTag(3, derSequence(basicConstraintsExt))
 
         val tbsCertificate = derSequence(
             versionField,
@@ -209,7 +242,8 @@ object SelfSignedCertGenerator {
             name,
             validity,
             name,
-            keyPair.public.encoded // Ya es un SubjectPublicKeyInfo DER válido
+            keyPair.public.encoded, // Ya es un SubjectPublicKeyInfo DER válido
+            extensionsField
         )
 
         val signer = Signature.getInstance("SHA256withRSA").apply {
@@ -241,6 +275,8 @@ object SelfSignedCertGenerator {
     private fun derNull(): ByteArray = byteArrayOf(0x05, 0x00)
 
     private fun derUtf8String(text: String): ByteArray = derWrap(0x0C, text.toByteArray(Charsets.UTF_8))
+
+    private fun derOctetString(bytes: ByteArray): ByteArray = derWrap(0x04, bytes)
 
     private fun derBitString(bytes: ByteArray): ByteArray {
         val payload = ByteArray(bytes.size + 1)
