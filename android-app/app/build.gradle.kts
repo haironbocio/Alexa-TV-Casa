@@ -35,8 +35,8 @@ android {
         applicationId = "com.alexatv.controller"
         minSdk = 26
         targetSdk = 33
-        versionCode = 9
-        versionName = "2.1.0"
+        versionCode = 10
+        versionName = "2.1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

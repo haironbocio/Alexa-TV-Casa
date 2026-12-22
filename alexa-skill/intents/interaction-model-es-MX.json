@@ -110,14 +110,26 @@
             {
               "name": "mediaAction",
               "type": "MEDIA_ACTION"
+            },
+            {
+              "name": "app",
+              "type": "APP_NAME"
             }
           ],
           "samples": [
             "{mediaAction}",
+            "{mediaAction} video",
             "{mediaAction} el video",
+            "{mediaAction} el video de la tv",
+            "{mediaAction} el video del televisor",
+            "{mediaAction} el video de {app}",
+            "{mediaAction} el video de {app} de la tv",
+            "{mediaAction} el video en {app}",
             "{mediaAction} la película",
+            "{mediaAction} la serie",
             "{mediaAction} la reproducción",
-            "pon {mediaAction}"
+            "pon {mediaAction}",
+            "quita la {mediaAction}"
           ]
         },
         {
@@ -417,10 +429,31 @@
           "name": "MEDIA_ACTION",
           "values": [
             {
-              "id": "PLAY_PAUSE",
+              "id": "PAUSE",
               "name": {
                 "value": "pausa",
-                "synonyms": ["pausar", "reproduce", "reproducir", "play", "continúa", "continua", "reanuda", "reanudar"]
+                "synonyms": ["pausar", "detén", "deten", "detener", "pon en pausa"]
+              }
+            },
+            {
+              "id": "PLAY",
+              "name": {
+                "value": "reproduce",
+                "synonyms": ["reproducir", "play", "continúa", "continua", "reanuda", "reanudar", "sigue"]
+              }
+            },
+            {
+              "id": "NEXT",
+              "name": {
+                "value": "siguiente",
+                "synonyms": ["siguiente video", "adelanta al siguiente"]
+              }
+            },
+            {
+              "id": "PREVIOUS",
+              "name": {
+                "value": "anterior",
+                "synonyms": ["video anterior", "regresa al anterior"]
               }
             }
           ]

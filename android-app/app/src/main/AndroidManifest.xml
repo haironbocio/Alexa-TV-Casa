@@ -89,7 +89,7 @@
         <!-- Servicio de Accesibilidad para navegación D-pad (API 33+), Home, Back y Lock Screen -->
         <service
             android:name=".services.TvAccessibilityService"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/app_name"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
@@ -103,7 +103,7 @@
         <!-- NotificationListenerService para control oficial MediaSession (PLAY_PAUSE) -->
         <service
             android:name=".services.TvMediaNotificationListenerService"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/notification_listener_label"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>

@@ -343,3 +343,24 @@ def test_extract_video_search_params_handles_multi_entity_alexa_payloads() -> No
         "searchText": {"transcribed": "pon la película intensamente en disney plus"},
     }
     assert _extract_video_search_params(free_payload) == ("intensamente", "Disney+")
+
+    # Casos reales capturados en Railway sin preposición "en" ("eternals disney", "rápidos y furiosos youtube película")
+    assert _extract_video_search_params({
+        "entities": [{"type": "App", "value": "Disney+"}],
+        "searchText": {"transcribed": "eternals disney"},
+    }) == ("eternals", "Disney+")
+
+    assert _extract_video_search_params({
+        "entities": [{"type": "App", "value": "Disney+"}],
+        "searchText": {"transcribed": "infinity war disney"},
+    }) == ("infinity war", "Disney+")
+
+    assert _extract_video_search_params({
+        "entities": [{"type": "App", "value": "YouTube"}],
+        "searchText": {"transcribed": "rápidos y furiosos youtube película"},
+    }) == ("rápidos y furiosos", "YouTube")
+
+    assert _extract_video_search_params({
+        "entities": [{"type": "App", "value": "YouTube"}],
+        "searchText": {"transcribed": "cristiana youtube música"},
+    }) == ("cristiana música", "YouTube")

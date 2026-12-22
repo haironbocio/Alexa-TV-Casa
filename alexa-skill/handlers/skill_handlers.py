@@ -403,8 +403,36 @@ class MediaControlIntentHandler(AbstractRequestHandler):
         )
 
     def handle(self, handler_input: HandlerInput) -> Response:
-        result = self.dispatch_command("PLAY_PAUSE", "Alexa", None)
-        speech = build_speech_for_result(result, "Listo.")
+        intent = handler_input.request_envelope.request.intent
+        mode = "toggle"
+        default_speech = "Listo."
+
+        if intent.name == "AMAZON.PauseIntent":
+            mode = "pause"
+            default_speech = "Video pausado."
+        elif intent.name == "AMAZON.ResumeIntent":
+            mode = "play"
+            default_speech = "Reproducción reanudada."
+        else:
+            slots = intent.slots or {}
+            media_slot = slots.get("mediaAction")
+            action_id = resolve_slot_canonical_id(media_slot) or ""
+            raw = _normalize(getattr(media_slot, "value", None) or "")
+            if action_id == "PAUSE" or any(w in raw for w in ("pausa", "deten")):
+                mode = "pause"
+                default_speech = "Video pausado."
+            elif action_id == "PLAY" or any(w in raw for w in ("reproduce", "play", "continua", "reanuda")):
+                mode = "play"
+                default_speech = "Reproducción reanudada."
+            elif action_id == "NEXT" or "siguiente" in raw:
+                mode = "next"
+                default_speech = "Siguiente video."
+            elif action_id == "PREVIOUS" or "anterior" in raw:
+                mode = "previous"
+                default_speech = "Video anterior."
+
+        result = self.dispatch_command("PLAY_PAUSE", "Alexa", {"mode": mode})
+        speech = build_speech_for_result(result, default_speech)
         return _reply(handler_input, speech, keep_open=_should_keep_session_open(handler_input))
 
 

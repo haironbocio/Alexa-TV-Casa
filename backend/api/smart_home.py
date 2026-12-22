@@ -159,7 +159,31 @@ def _build_discovery_endpoint(device_id: str, friendly_name: str, model_desc: st
                 "type": "AlexaInterface",
                 "interface": "Alexa.PlaybackController",
                 "version": "3",
-                "supportedOperations": ["Play", "Pause", "Stop", "FastForward", "Rewind"],
+                "supportedOperations": [
+                    "Play",
+                    "Pause",
+                    "Stop",
+                    "FastForward",
+                    "Rewind",
+                    "Next",
+                    "Previous",
+                    "StartOver",
+                ],
+            },
+            {
+                "type": "AlexaInterface",
+                "interface": "Alexa.PlaybackStateReporter",
+                "version": "3",
+                "properties": {
+                    "supported": [{"name": "playbackState"}],
+                    "proactivelyReported": False,
+                    "retrievable": True,
+                },
+            },
+            {
+                "type": "AlexaInterface",
+                "interface": "Alexa.SeekController",
+                "version": "3",
             },
             {
                 "type": "AlexaInterface",
@@ -198,6 +222,16 @@ _TRAILING_APP_OR_DEVICE_RE = re.compile(
     r"televisor(?:\s+android)?|tele|tv(?:\s+box)?|android\s+tv)\b.*$",
     re.IGNORECASE,
 )
+_STANDALONE_APP_TOKEN_RE = re.compile(
+    r"\b(?:youtube|you\s+tube|netflix|disney\s*\+|disney\s+plus|disney\s+m[aá]s|disney|"
+    r"prime\s+video|amazon\s+prime(?:\s+video)?|spotify|"
+    r"televisor\s+android|android\s+tv)\b",
+    re.IGNORECASE,
+)
+_TRAILING_MEDIA_NOUN_RE = re.compile(
+    r"\s+\b(?:pel[ií]cula|pel[ií]culas|serie|series|tv_show|movie|v[ií]deo|v[ií]deos)\s*$",
+    re.IGNORECASE,
+)
 _LEADING_FILLER_RE = re.compile(
     r"^(?:por\s+favor\s+)?(?:pon(?:me)?|reproduce|busca(?:me)?|quiero\s+ver|ver|abre)\s+"
     r"(?:(?:la\s+serie|la\s+pel[ií]cula|el\s+programa|el\s+v[ií]deo|un\s+v[ií]deo|v[ií]deos)\s+(?:de\s+)?)?",
@@ -217,6 +251,14 @@ def _clean_transcribed_query(raw: str) -> str:
         return ""
     text = _TRAILING_APP_OR_DEVICE_RE.sub("", text).strip()
     text = _LEADING_FILLER_RE.sub("", text).strip()
+    # Amazon suele enviar "eternals disney" o "rápidos y furiosos youtube película" sin la preposición "en"
+    stripped_app = _STANDALONE_APP_TOKEN_RE.sub(" ", text)
+    stripped_app = re.sub(r"\s+", " ", stripped_app).strip(" .,?¿!¡+")
+    if stripped_app:
+        text = stripped_app
+    stripped_noun = _TRAILING_MEDIA_NOUN_RE.sub("", text).strip(" .,?¿!¡+")
+    if stripped_noun:
+        text = stripped_noun
     text = re.sub(r"\s+", " ", text).strip(" .,?¿!¡")
     return text
 
@@ -410,6 +452,37 @@ async def alexa_smart_home_endpoint(
             }
         )
 
+    # 1b. Alexa.ReportState (permite que Alexa conozca estado de reproducción y energía)
+    if namespace == "Alexa" and name == "ReportState":
+        now_iso = utc_now_iso()
+        playback_state = getattr(request.app.state, "last_playback_state", "PLAYING")
+        return JSONResponse(
+            content={
+                "context": {
+                    "properties": [
+                        {
+                            "namespace": "Alexa.PlaybackStateReporter",
+                            "name": "playbackState",
+                            "value": {"state": playback_state},
+                            "timeOfSample": now_iso,
+                            "uncertaintyInMilliseconds": 1000,
+                        }
+                    ]
+                },
+                "event": {
+                    "header": {
+                        "namespace": "Alexa",
+                        "name": "StateReport",
+                        "messageId": str(uuid.uuid4()),
+                        "correlationToken": correlation_token,
+                        "payloadVersion": "3",
+                    },
+                    "endpoint": {"endpointId": endpoint_id or "tvbox-default"},
+                    "payload": {},
+                },
+            }
+        )
+
     # Resolvemos device_id real (si endpoint_id era tvbox-default, usamos el primero conectado/registrado)
     target_device_id = None if endpoint_id in {"", "tvbox-default"} else endpoint_id
     tv_command: TvCommand | None = None
@@ -451,21 +524,58 @@ async def alexa_smart_home_endpoint(
         keystroke = str(payload.get("keystroke", "")).strip().upper()
         tv_command = KEYPAD_TO_COMMAND.get(keystroke)
 
-    # 5. Alexa.PlaybackController ("Alexa, pausa / reproduce / adelanta / retrocede")
+    # 5. Alexa.PlaybackController ("Alexa, pausa / reproduce / continúa / detén / siguiente / anterior / adelanta / retrocede")
     elif namespace == "Alexa.PlaybackController":
-        if name == "Play":
+        now_iso = utc_now_iso()
+        reported_state: str | None = None
+        if name in {"Play", "Resume"}:
             tv_command = TvCommand.PLAY_PAUSE
             cmd_payload = {"mode": "play"}
+            reported_state = "PLAYING"
         elif name == "Pause":
             tv_command = TvCommand.PLAY_PAUSE
             cmd_payload = {"mode": "pause"}
+            reported_state = "PAUSED"
         elif name == "Stop":
             tv_command = TvCommand.PLAY_PAUSE
             cmd_payload = {"mode": "stop"}
+            reported_state = "STOPPED"
+        elif name == "Next":
+            tv_command = TvCommand.PLAY_PAUSE
+            cmd_payload = {"mode": "next"}
+            reported_state = "PLAYING"
+        elif name == "Previous":
+            tv_command = TvCommand.PLAY_PAUSE
+            cmd_payload = {"mode": "previous"}
+            reported_state = "PLAYING"
+        elif name == "StartOver":
+            tv_command = TvCommand.PLAY_PAUSE
+            cmd_payload = {"mode": "start_over"}
+            reported_state = "PLAYING"
         elif name == "FastForward":
             tv_command = TvCommand.FAST_FORWARD
+            reported_state = "PLAYING"
         elif name == "Rewind":
             tv_command = TvCommand.REWIND
+            reported_state = "PLAYING"
+
+        if reported_state is not None:
+            request.app.state.last_playback_state = reported_state
+            context_props.append(
+                {
+                    "namespace": "Alexa.PlaybackStateReporter",
+                    "name": "playbackState",
+                    "value": {"state": reported_state},
+                    "timeOfSample": now_iso,
+                    "uncertaintyInMilliseconds": 500,
+                }
+            )
+
+    # 5b. Alexa.SeekController ("Alexa, adelanta 30 segundos / retrocede 1 minuto")
+    elif namespace == "Alexa.SeekController" and name == "AdjustSeekPosition":
+        delta_ms = int(payload.get("deltaPositionMilliseconds", 30_000))
+        tv_command = TvCommand.FAST_FORWARD if delta_ms >= 0 else TvCommand.REWIND
+        cmd_payload = {"delta_ms": str(abs(delta_ms))}
 
     # 6. Alexa.Speaker ("Alexa, sube el volumen / baja el volumen / pon volumen al 50 / silencia")
     elif namespace == "Alexa.Speaker":
@@ -529,6 +639,14 @@ async def alexa_smart_home_endpoint(
             )
 
     if tv_command is None:
+        device_store.add_log(
+            event_type="smart_home",
+            source="Alexa Smart Home",
+            success=False,
+            status="UNSUPPORTED_DIRECTIVE",
+            message=f"Directiva no soportada: {namespace}.{name}",
+            detail=str(payload)[:300],
+        )
         return JSONResponse(
             content=_build_error_response(
                 correlation_token=correlation_token,
@@ -537,6 +655,9 @@ async def alexa_smart_home_endpoint(
                 message=f"Directiva no soportada: {namespace}.{name}",
             )
         )
+
+    if tv_command == TvCommand.SEARCH_AND_PLAY:
+        request.app.state.last_playback_state = "PLAYING"
 
     result = await command_service.execute_command(
         command=tv_command,

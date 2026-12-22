@@ -37,36 +37,35 @@ class MediaControlController(
         }
 
         val remoteKey = when (cleanMode) {
-            "play" -> KeyEvent.KEYCODE_MEDIA_PLAY
+            "play", "resume" -> KeyEvent.KEYCODE_MEDIA_PLAY
             "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE
             "stop" -> KeyEvent.KEYCODE_MEDIA_STOP
+            "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
+            "previous" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            "start_over" -> KeyEvent.KEYCODE_MEDIA_REWIND
             else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
         }
+        val okMsg = messageForPlaybackMode(cleanMode)
         if (remoteClient?.isConnected() == true && remoteClient.sendKey(remoteKey)) {
-            val msg = when (cleanMode) {
-                "play" -> "Reproducción reanudada"
-                "pause" -> "Reproducción pausada"
-                "stop" -> "Reproducción detenida"
-                else -> "Comando reproducir/pausar enviado"
-            }
             return CommandExecutionResult(
                 command = "PLAY_PAUSE",
                 status = CommandStatus.OK,
-                message = msg,
+                message = okMsg,
                 detail = "Enviado vía Android TV Remote v2 (keycode=$remoteKey)."
             )
         }
 
-        return dispatchMediaKeyFallback("PLAY_PAUSE", remoteKey, "Comando reproducir/pausar enviado")
+        return dispatchMediaKeyFallback("PLAY_PAUSE", remoteKey, okMsg)
     }
 
-    fun fastForward(): CommandExecutionResult {
+    fun fastForward(deltaMs: Long = 30_000L): CommandExecutionResult {
+        val safeDelta = deltaMs.coerceIn(5_000L, 600_000L)
         val active = findPrimaryMediaController()
         if (active != null) {
             val handled = runCatching {
                 val state = active.playbackState
                 if (state != null && (state.actions and PlaybackState.ACTION_SEEK_TO) != 0L) {
-                    active.transportControls.seekTo(state.position + 30_000L)
+                    active.transportControls.seekTo(state.position + safeDelta)
                 } else {
                     active.transportControls.fastForward()
                 }
@@ -77,7 +76,7 @@ class MediaControlController(
                     command = "FAST_FORWARD",
                     status = CommandStatus.OK,
                     message = "Adelantando reproducción",
-                    detail = "Enviado a MediaSession (${active.packageName})."
+                    detail = "Enviado a MediaSession (${active.packageName}, +${safeDelta / 1000}s)."
                 )
             }
         }
@@ -96,13 +95,14 @@ class MediaControlController(
         )
     }
 
-    fun rewind(): CommandExecutionResult {
+    fun rewind(deltaMs: Long = 30_000L): CommandExecutionResult {
+        val safeDelta = deltaMs.coerceIn(5_000L, 600_000L)
         val active = findPrimaryMediaController()
         if (active != null) {
             val handled = runCatching {
                 val state = active.playbackState
                 if (state != null && (state.actions and PlaybackState.ACTION_SEEK_TO) != 0L) {
-                    active.transportControls.seekTo((state.position - 30_000L).coerceAtLeast(0L))
+                    active.transportControls.seekTo((state.position - safeDelta).coerceAtLeast(0L))
                 } else {
                     active.transportControls.rewind()
                 }
@@ -113,7 +113,7 @@ class MediaControlController(
                     command = "REWIND",
                     status = CommandStatus.OK,
                     message = "Retrocediendo reproducción",
-                    detail = "Enviado a MediaSession (${active.packageName})."
+                    detail = "Enviado a MediaSession (${active.packageName}, -${safeDelta / 1000}s)."
                 )
             }
         }
@@ -177,7 +177,7 @@ class MediaControlController(
 
         return runCatching {
             when (mode) {
-                "play" -> {
+                "play", "resume" -> {
                     target.transportControls.play()
                     CommandExecutionResult(
                         command = "PLAY_PAUSE",
@@ -204,6 +204,33 @@ class MediaControlController(
                         detail = "MediaSession.stop() enviado a ${target.packageName}."
                     )
                 }
+                "next" -> {
+                    target.transportControls.skipToNext()
+                    CommandExecutionResult(
+                        command = "PLAY_PAUSE",
+                        status = CommandStatus.OK,
+                        message = "Siguiente video",
+                        detail = "MediaSession.skipToNext() enviado a ${target.packageName}."
+                    )
+                }
+                "previous" -> {
+                    target.transportControls.skipToPrevious()
+                    CommandExecutionResult(
+                        command = "PLAY_PAUSE",
+                        status = CommandStatus.OK,
+                        message = "Video anterior",
+                        detail = "MediaSession.skipToPrevious() enviado a ${target.packageName}."
+                    )
+                }
+                "start_over" -> {
+                    target.transportControls.seekTo(0L)
+                    CommandExecutionResult(
+                        command = "PLAY_PAUSE",
+                        status = CommandStatus.OK,
+                        message = "Reiniciando reproducción desde el inicio",
+                        detail = "MediaSession.seekTo(0) enviado a ${target.packageName}."
+                    )
+                }
                 else -> {
                     if (isPlaying) {
                         target.transportControls.pause()
@@ -227,6 +254,16 @@ class MediaControlController(
         }.getOrNull()
     }
 
+    private fun messageForPlaybackMode(mode: String): String = when (mode) {
+        "play", "resume" -> "Reproducción reanudada"
+        "pause" -> "Reproducción pausada"
+        "stop" -> "Reproducción detenida"
+        "next" -> "Siguiente video"
+        "previous" -> "Video anterior"
+        "start_over" -> "Reiniciando reproducción"
+        else -> "Comando reproducir/pausar enviado"
+    }
+
     private fun dispatchMediaKeyFallback(
         command: String,
         keyCode: Int,
@@ -236,7 +273,7 @@ class MediaControlController(
             command = command,
             status = CommandStatus.ERROR,
             message = "No hay controlador multimedia disponible",
-            detail = "MediaSession sin sesiones activas, Remote v2 desconectado y AudioManager nulo."
+            detail = "MediaSession sin sesiones activas y AudioManager nulo."
         )
 
         return runCatching {
@@ -246,16 +283,11 @@ class MediaControlController(
             manager.dispatchMediaKeyEvent(down)
             manager.dispatchMediaKeyEvent(up)
 
-            val listenerHint = if (!TvMediaNotificationListenerService.isConnected.value) {
-                " Recomendación: empareja el Control Remoto Nativo o activa 'Acceso a notificaciones'."
-            } else {
-                " No se detectó una MediaSession activa; se envió evento global."
-            }
             CommandExecutionResult(
                 command = command,
                 status = CommandStatus.OK,
                 message = okMessage,
-                detail = "Enviado mediante fallback AudioManager.dispatchMediaKeyEvent.$listenerHint"
+                detail = "Evento multimedia enviado a la app activa (AudioManager.dispatchMediaKeyEvent, keycode=$keyCode)."
             )
         }.getOrElse { ex ->
             CommandExecutionResult(
