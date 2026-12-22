@@ -15,6 +15,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.lang.ref.WeakReference
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 enum class DpadAction {
     UP,
@@ -57,12 +60,274 @@ class TvAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        disneyAutomationGen.incrementAndGet()
         if (instanceRef?.get() === this) {
             instanceRef = null
         }
         _isConnected.value = false
         Log.i(TAG, "TvAccessibilityService desconectado")
         super.onDestroy()
+    }
+
+    /**
+     * Devuelve el paquete real que está en primer plano ahora mismo consultando
+     * rootInActiveWindow antes de recurrir a lastForegroundPackage.
+     */
+    fun getCurrentForegroundPackage(launcherPackage: String? = null): String? {
+        val livePkg = runCatching { rootInActiveWindow?.packageName?.toString()?.trim() }
+            .getOrNull()
+            .orEmpty()
+        if (livePkg.isNotEmpty() && !isIgnoredForegroundPackage(livePkg, launcherPackage)) {
+            lastForegroundPackage = livePkg
+            return livePkg
+        }
+        val cached = lastForegroundPackage
+        if (!cached.isNullOrBlank() && !isIgnoredForegroundPackage(cached, launcherPackage)) {
+            return cached
+        }
+        return null
+    }
+
+    /**
+     * Automatiza la búsqueda real dentro de Disney+ TV (`com.disney.disneyplus`) usando
+     * únicamente nodos públicos de Accesibilidad verificados en hardware real:
+     * 1. Si aparece la pantalla "¿Quién anda ahí?" (`profilesRoot`), selecciona el primer perfil.
+     * 2. Espera a que cargue `gridKeyboardView`, limpia cualquier búsqueda previa y escribe la consulta.
+     * 3. Espera los resultados (`shelfItemRootLayout`).
+     * 4. Si `autoPlay` es true, abre el mejor título coincidente y pulsa `detailPageMainButtonOne` ("VER AHORA").
+     */
+    fun scheduleDisneyPlusSearch(query: String, autoPlay: Boolean) {
+        val normalized = normalizeDisneyQuery(query)
+        if (normalized.isEmpty()) return
+        val myGen = disneyAutomationGen.incrementAndGet()
+
+        automationExecutor.execute {
+            runCatching {
+                runDisneyPlusSearchAutomation(
+                    rawQuery = query.trim(),
+                    normalizedQuery = normalized,
+                    autoPlay = autoPlay,
+                    generation = myGen
+                )
+            }.onFailure { ex ->
+                Log.w(TAG, "Error en automatización de búsqueda Disney+: ${ex.message}")
+            }
+        }
+    }
+
+    private fun runDisneyPlusSearchAutomation(
+        rawQuery: String,
+        normalizedQuery: String,
+        autoPlay: Boolean,
+        generation: Long
+    ) {
+        val startDeadline = System.currentTimeMillis() + 14_000L
+        var profileClicked = false
+        var keyboardReady = false
+
+        while (System.currentTimeMillis() < startDeadline) {
+            if (disneyAutomationGen.get() != generation) return
+            val root = rootInActiveWindow
+            if (root != null && root.packageName?.toString() == DISNEY_PACKAGE) {
+                val keyboard = findNodeById(root, "$DISNEY_PACKAGE:id/gridKeyboardView")
+                if (keyboard != null) {
+                    keyboardReady = true
+                    break
+                }
+                if (!profileClicked && findNodeById(root, "$DISNEY_PACKAGE:id/profilesRoot") != null) {
+                    val profileNode = findFirstDisneyProfileNode(root)
+                    if (profileNode != null && tryClickNodeOrParent(profileNode)) {
+                        profileClicked = true
+                        Log.i(TAG, "Disney+: perfil seleccionado automáticamente")
+                        Thread.sleep(1200L)
+                        continue
+                    }
+                }
+            }
+            Thread.sleep(350L)
+        }
+
+        if (!keyboardReady || disneyAutomationGen.get() != generation) {
+            Log.w(TAG, "Disney+: no se detectó gridKeyboardView a tiempo para '$normalizedQuery'")
+            return
+        }
+
+        // Si había texto de una búsqueda previa, limpiarlo antes de escribir
+        clearDisneySearchBoxIfNeeded(generation)
+        if (disneyAutomationGen.get() != generation) return
+
+        // Escribir la consulta carácter a carácter sobre el teclado en pantalla de Disney+
+        for (ch in normalizedQuery) {
+            if (disneyAutomationGen.get() != generation) return
+            val root = rootInActiveWindow ?: break
+            if (root.packageName?.toString() != DISNEY_PACKAGE) return
+
+            val keyNode = if (ch == ' ') {
+                findNodeById(root, "$DISNEY_PACKAGE:id/keyboardSpaceButton")
+            } else {
+                findDisneyKeyboardKey(root, ch)
+            }
+            if (keyNode != null) {
+                keyNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                Thread.sleep(75L)
+            }
+        }
+
+        // Esperar a que carguen los resultados de búsqueda reales (shelfItemRootLayout)
+        val resultsDeadline = System.currentTimeMillis() + 4_500L
+        var bestResult: AccessibilityNodeInfo? = null
+        while (System.currentTimeMillis() < resultsDeadline) {
+            if (disneyAutomationGen.get() != generation) return
+            val root = rootInActiveWindow
+            if (root != null && root.packageName?.toString() == DISNEY_PACKAGE) {
+                val resultNodes = root.findAccessibilityNodeInfosByViewId(
+                    "$DISNEY_PACKAGE:id/shelfItemRootLayout"
+                ).orEmpty().filter { it.isVisibleToUser && it.isClickable }
+                if (resultNodes.isNotEmpty()) {
+                    bestResult = pickBestDisneyResult(resultNodes, rawQuery, normalizedQuery)
+                    break
+                }
+            }
+            Thread.sleep(300L)
+        }
+
+        if (bestResult == null || disneyAutomationGen.get() != generation) {
+            Log.i(TAG, "Disney+: búsqueda '$normalizedQuery' escrita en pantalla")
+            return
+        }
+
+        if (!autoPlay) {
+            // En SEARCH_CONTENT dejamos los resultados visibles y enfocamos el primero
+            bestResult.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            Log.i(TAG, "Disney+: resultados visibles y primer título enfocado para '$normalizedQuery'")
+            return
+        }
+
+        // En SEARCH_AND_PLAY abrimos el título y pulsamos "VER AHORA" / "REANUDAR"
+        if (!tryClickNodeOrParent(bestResult)) {
+            val rect = Rect()
+            bestResult.getBoundsInScreen(rect)
+            if (!rect.isEmpty) {
+                dispatchTapGesture(rect.exactCenterX(), rect.exactCenterY())
+            }
+        }
+
+        val playDeadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < playDeadline) {
+            if (disneyAutomationGen.get() != generation) return
+            val root = rootInActiveWindow
+            if (root != null && root.packageName?.toString() == DISNEY_PACKAGE) {
+                val playBtn = findNodeById(root, "$DISNEY_PACKAGE:id/detailPageMainButtonOne")
+                if (playBtn != null && playBtn.isVisibleToUser) {
+                    Thread.sleep(250L)
+                    if (disneyAutomationGen.get() != generation) return
+                    val clicked = tryClickNodeOrParent(playBtn)
+                    if (!clicked) {
+                        val rect = Rect()
+                        playBtn.getBoundsInScreen(rect)
+                        if (!rect.isEmpty) {
+                            dispatchTapGesture(rect.exactCenterX(), rect.exactCenterY())
+                        }
+                    }
+                    Log.i(TAG, "Disney+: reproducción iniciada (detailPageMainButtonOne) para '$normalizedQuery'")
+                    return
+                }
+            }
+            Thread.sleep(300L)
+        }
+    }
+
+    private fun clearDisneySearchBoxIfNeeded(generation: Long) {
+        val root = rootInActiveWindow ?: return
+        val edit = findNodeById(root, "$DISNEY_PACKAGE:id/searchEditText") ?: return
+        val showingHint = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && edit.isShowingHintText
+        val currentText = edit.text?.toString()?.trim().orEmpty()
+        if (showingHint || currentText.isEmpty()) return
+        val lower = currentText.lowercase(Locale.ROOT)
+        if ("título" in lower || "titulo" in lower || "title" in lower || "género" in lower) return
+
+        val deleteCount = currentText.length.coerceAtMost(35)
+        repeat(deleteCount) {
+            if (disneyAutomationGen.get() != generation) return
+            val curRoot = rootInActiveWindow ?: return
+            val delBtn = findNodeById(curRoot, "$DISNEY_PACKAGE:id/keyboardDeleteButton") ?: return
+            delBtn.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            Thread.sleep(40L)
+        }
+    }
+
+    private fun findNodeById(root: AccessibilityNodeInfo, fullId: String): AccessibilityNodeInfo? {
+        return root.findAccessibilityNodeInfosByViewId(fullId)?.firstOrNull()
+    }
+
+    private fun findFirstDisneyProfileNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val profilesRoot = findNodeById(root, "$DISNEY_PACKAGE:id/profilesRoot") ?: root
+        for (i in 0 until profilesRoot.childCount) {
+            val child = profilesRoot.getChild(i) ?: continue
+            val desc = child.contentDescription?.toString()?.lowercase(Locale.ROOT).orEmpty()
+            val id = child.viewIdResourceName.orEmpty()
+            if (!child.isClickable) continue
+            if ("crear" in desc || "add" in desc || "editar" in desc || "editAllProfiles" in id) continue
+            if ("perfil" in desc || "profile" in desc || findNodeById(child, "$DISNEY_PACKAGE:id/avatarImageView") != null) {
+                return child
+            }
+        }
+        return null
+    }
+
+    private fun findDisneyKeyboardKey(root: AccessibilityNodeInfo, ch: Char): AccessibilityNodeInfo? {
+        val target = ch.toString()
+        val keyboard = findNodeById(root, "$DISNEY_PACKAGE:id/gridKeyboardView") ?: root
+        return findNodeByExactText(keyboard, target)
+    }
+
+    private fun findNodeByExactText(node: AccessibilityNodeInfo, targetLower: String, depth: Int = 0): AccessibilityNodeInfo? {
+        if (depth > 8) return null
+        if (node.isClickable && node.text?.toString()?.trim()?.lowercase(Locale.ROOT) == targetLower) {
+            return node
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val found = findNodeByExactText(child, targetLower, depth + 1)
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun pickBestDisneyResult(
+        nodes: List<AccessibilityNodeInfo>,
+        rawQuery: String,
+        normalizedQuery: String
+    ): AccessibilityNodeInfo {
+        val tokens = normalizedQuery.split(" ").filter { it.length >= 2 }
+        var bestNode = nodes.first()
+        var bestScore = -1
+        for (node in nodes.take(8)) {
+            val desc = normalizeDisneyQuery(node.contentDescription?.toString().orEmpty())
+            val titleNode = findNodeById(node, "$DISNEY_PACKAGE:id/title")
+            val title = normalizeDisneyQuery(titleNode?.text?.toString().orEmpty())
+            val combined = "$title $desc".trim()
+            var score = 0
+            if (title == normalizedQuery) score += 100
+            else if (title.startsWith(normalizedQuery) || desc.startsWith(normalizedQuery)) score += 60
+            else if (normalizedQuery in combined) score += 40
+            for (tok in tokens) {
+                if (tok in title) score += 15
+                else if (tok in desc) score += 8
+            }
+            if ("creando " in title || "making " in title) score -= 25
+            if (rawQuery.isNotBlank() && score > bestScore) {
+                bestScore = score
+                bestNode = node
+            }
+        }
+        return bestNode
+    }
+
+    private fun isIgnoredForegroundPackage(pkg: String, launcherPackage: String?): Boolean {
+        if (IGNORED_PACKAGES.contains(pkg)) return true
+        if (!launcherPackage.isNullOrBlank() && pkg == launcherPackage) return true
+        return pkg.contains("launcher", ignoreCase = true)
     }
 
     fun executeGoHome(): CommandExecutionResult {
@@ -429,6 +694,7 @@ class TvAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "TvAccessibilityService"
+        private const val DISNEY_PACKAGE = "com.disney.disneyplus"
         private val IGNORED_PACKAGES = setOf(
             "com.alexatv.controller",
             "com.android.systemui",
@@ -436,12 +702,35 @@ class TvAccessibilityService : AccessibilityService() {
             "com.google.android.inputmethod.latin"
         )
 
+        private val automationExecutor = Executors.newSingleThreadExecutor()
+        private val disneyAutomationGen = AtomicLong(0L)
+
         @Volatile
         private var instanceRef: WeakReference<TvAccessibilityService>? = null
 
         @Volatile
         var lastForegroundPackage: String? = null
             private set
+
+        fun clearLastForegroundPackageIfMatches(packageName: String) {
+            if (lastForegroundPackage == packageName) {
+                lastForegroundPackage = null
+            }
+        }
+
+        internal fun normalizeDisneyQuery(raw: String): String {
+            val lower = raw.trim().lowercase(Locale.ROOT)
+                .replace("á", "a")
+                .replace("é", "e")
+                .replace("í", "i")
+                .replace("ó", "o")
+                .replace("ú", "u")
+                .replace("ü", "u")
+            val cleaned = lower.replace(Regex("[^a-z0-9ñ\\s]"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+            return cleaned.take(30).trim()
+        }
 
         private val _isConnected = MutableStateFlow(false)
         val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()

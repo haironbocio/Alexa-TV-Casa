@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import re
+import unicodedata
 import uuid
 from typing import Any
 
@@ -189,47 +191,111 @@ def _build_discovery_endpoint(device_id: str, friendly_name: str, model_desc: st
     }
 
 
+_TRAILING_APP_OR_DEVICE_RE = re.compile(
+    r"\s+\b(?:en|por|de|desde)\s+(?:el\s+|la\s+)?"
+    r"(?:youtube|you\s+tube|netflix|disney\s*\+|disney\s+plus|disney\s+m[aá]s|disney|"
+    r"prime\s+video|amazon\s+prime(?:\s+video)?|spotify|"
+    r"televisor(?:\s+android)?|tele|tv(?:\s+box)?|android\s+tv)\b.*$",
+    re.IGNORECASE,
+)
+_LEADING_FILLER_RE = re.compile(
+    r"^(?:por\s+favor\s+)?(?:pon(?:me)?|reproduce|busca(?:me)?|quiero\s+ver|ver|abre)\s+"
+    r"(?:(?:la\s+serie|la\s+pel[ií]cula|el\s+programa|el\s+v[ií]deo|un\s+v[ií]deo|v[ií]deos)\s+(?:de\s+)?)?",
+    re.IGNORECASE,
+)
+
+
+def _norm_compare(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text.strip().lower())
+    plain = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return re.sub(r"[^a-z0-9\s]", " ", plain).strip()
+
+
+def _clean_transcribed_query(raw: str) -> str:
+    text = raw.strip()
+    if not text:
+        return ""
+    text = _TRAILING_APP_OR_DEVICE_RE.sub("", text).strip()
+    text = _LEADING_FILLER_RE.sub("", text).strip()
+    text = re.sub(r"\s+", " ", text).strip(" .,?¿!¡")
+    return text
+
+
 def _extract_video_search_params(payload: dict[str, Any]) -> tuple[str, str]:
     """
-    Extrae (query, app_hint) desde una directiva Alexa.RemoteVideoPlayer
+    Extrae (query, app_hint) limpio desde una directiva Alexa.RemoteVideoPlayer
     (SearchAndPlay o SearchAndDisplayResults).
+
+    Amazon Alexa suele enviar múltiples entidades Video candidatas ordenadas por
+    relevancia junto con MediaType (ej. TV_SHOW, MOVIE). Nunca debemos concatenar
+    todos los candidatos ni incluir MediaType en la búsqueda.
     """
     entities = payload.get("entities") or []
     app_hint = ""
-    query_parts: list[str] = []
+    video_candidates: list[str] = []
+    secondary_candidates: list[str] = []
 
     for entity in entities:
         if not isinstance(entity, dict):
             continue
-        etype = str(entity.get("type", "")).strip()
+        etype = str(entity.get("type", "")).strip().lower()
         value = str(entity.get("value", "")).strip()
         if not value:
             continue
-        if etype.lower() == "app":
-            app_hint = value
-        elif etype.lower() in {
-            "video",
-            "actor",
-            "genre",
-            "channel",
+        if etype == "app":
+            if not app_hint:
+                app_hint = value
+        elif etype == "video":
+            if value not in video_candidates:
+                video_candidates.append(value)
+        elif etype in {
             "franchise",
+            "channel",
             "character",
+            "actor",
             "sport",
             "event",
             "league",
             "team",
-            "season",
-            "episode",
-            "mediatype",
+            "genre",
         }:
-            query_parts.append(value)
-
-    if query_parts:
-        return " ".join(query_parts).strip(), app_hint
+            if value not in secondary_candidates:
+                secondary_candidates.append(value)
+        # Se ignora explícitamente MediaType (TV_SHOW, MOVIE), Season, Episode sueltos
 
     search_text = payload.get("searchText") or {}
-    transcribed = str(search_text.get("transcribed", "")).strip()
-    return transcribed, app_hint
+    transcribed_raw = str(search_text.get("transcribed", "")).strip()
+    cleaned_transcribed = _clean_transcribed_query(transcribed_raw)
+
+    app_norm = _norm_compare(app_hint)
+    is_youtube = app_norm in {"", "youtube", "you tube", "yt"}
+
+    # Para YouTube preferimos la transcripción limpia del usuario si existe, ya que
+    # el catálogo ALEXA_VIDEO de Amazon suele inventar películas/series parecidas
+    # en lugar del video/canal real de YouTube.
+    if is_youtube and cleaned_transcribed:
+        return cleaned_transcribed, app_hint
+
+    # Si tenemos transcripción limpia y candidatos de catálogo (ej. Disney+, Netflix),
+    # elegimos el candidato que realmente coincide con lo dicho por el usuario.
+    if cleaned_transcribed and video_candidates:
+        t_norm = _norm_compare(cleaned_transcribed)
+        for cand in video_candidates:
+            c_norm = _norm_compare(cand)
+            if t_norm == c_norm or (len(t_norm) >= 3 and t_norm in c_norm):
+                return cand, app_hint
+        return cleaned_transcribed, app_hint
+
+    if video_candidates:
+        return video_candidates[0], app_hint
+
+    if cleaned_transcribed:
+        return cleaned_transcribed, app_hint
+
+    if secondary_candidates:
+        return secondary_candidates[0], app_hint
+
+    return transcribed_raw, app_hint
 
 
 @router.post("/smart-home")

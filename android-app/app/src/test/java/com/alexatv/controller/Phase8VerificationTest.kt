@@ -184,4 +184,20 @@ class Phase8VerificationTest {
         assertEquals(UpdateCheckInterval.HOURS_24, UpdateCheckInterval.fromHours(999L))
         assertFalse(PermissionDiagnostics(sdkInt = 31).supportsApi33DpadActions)
     }
+
+    @Test
+    fun disneyQueryNormalizationPreservesEnyeAndStripsPunctuation() {
+        assertEquals(
+            "avengers infinity war",
+            com.alexatv.controller.services.TvAccessibilityService.normalizeDisneyQuery("Avengers: Infinity War!")
+        )
+        assertEquals(
+            "loki",
+            com.alexatv.controller.services.TvAccessibilityService.normalizeDisneyQuery("Loki")
+        )
+        assertEquals(
+            "españa niño accion",
+            com.alexatv.controller.services.TvAccessibilityService.normalizeDisneyQuery("España, Niño & Acción")
+        )
+    }
 }

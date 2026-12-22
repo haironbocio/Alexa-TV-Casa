@@ -70,6 +70,17 @@ APP_SLOT_TO_COMMAND: dict[str, tuple[str, str]] = {
 }
 
 DYNAMIC_APP_LABELS: dict[str, str] = {
+    "YOUTUBE": "YouTube",
+    "YOU TUBE": "YouTube",
+    "NETFLIX": "Netflix",
+    "DISNEY": "Disney+",
+    "DISNEY PLUS": "Disney+",
+    "DISNEY MAS": "Disney+",
+    "PRIME_VIDEO": "Prime Video",
+    "PRIME VIDEO": "Prime Video",
+    "AMAZON PRIME": "Prime Video",
+    "PRIME": "Prime Video",
+    "SPOTIFY": "Spotify",
     "KODI": "Kodi",
     "CHROME": "Chrome",
     "HBO_MAX": "Max",

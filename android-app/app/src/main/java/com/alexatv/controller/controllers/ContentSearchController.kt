@@ -7,6 +7,7 @@ import android.provider.Settings
 import com.alexatv.controller.model.AppSlot
 import com.alexatv.controller.model.CommandExecutionResult
 import com.alexatv.controller.model.CommandStatus
+import com.alexatv.controller.services.TvAccessibilityService
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.net.URLEncoder
@@ -131,12 +132,11 @@ class ContentSearchController(
                 successMsg = "Buscando '$cleanQuery' en Netflix",
                 fromBackground = fromBackground
             )
-            AppSlot.DISNEY -> launchDeepLinkOrApp(
+            AppSlot.DISNEY -> handleDisneySearch(
                 commandName = commandName,
-                slot = targetSlot,
+                query = cleanQuery,
+                autoPlay = autoPlayBestMatch,
                 targetPackage = targetPackage,
-                uri = "https://www.disneyplus.com/search?q=${urlEncode(cleanQuery)}",
-                successMsg = "Buscando '$cleanQuery' en Disney+",
                 fromBackground = fromBackground
             )
             AppSlot.PRIME_VIDEO -> launchDeepLinkOrApp(
@@ -206,6 +206,47 @@ class ContentSearchController(
                 detail = "Intent ACTION_VIEW rechazado para $targetPackage."
             )
         }
+    }
+
+    private fun handleDisneySearch(
+        commandName: String,
+        query: String,
+        autoPlay: Boolean,
+        targetPackage: String,
+        fromBackground: Boolean
+    ): CommandExecutionResult {
+        val searchUri = "https://www.disneyplus.com/search"
+        val launched = startViewIntent(searchUri, targetPackage)
+        if (!launched) {
+            val fallback = appLauncher.launchAppSlot(AppSlot.DISNEY, fromBackground)
+            return fallback.copy(
+                command = commandName,
+                detail = "${fallback.detail} (Disney+ no resolvió $searchUri)."
+            )
+        }
+
+        val accessibility = TvAccessibilityService.activeInstance
+        if (accessibility != null && query.isNotBlank()) {
+            accessibility.scheduleDisneyPlusSearch(query = query, autoPlay = autoPlay)
+            val actionMsg = if (autoPlay) {
+                "Buscando y reproduciendo '$query' en Disney+"
+            } else {
+                "Buscando '$query' en Disney+"
+            }
+            return CommandExecutionResult(
+                command = commandName,
+                status = CommandStatus.OK,
+                message = actionMsg,
+                detail = "Buscador de Disney+ abierto + automatización de escritura en pantalla para '$query' (autoPlay=$autoPlay)."
+            )
+        }
+
+        return CommandExecutionResult(
+            command = commandName,
+            status = CommandStatus.OK,
+            message = "Buscador de Disney+ abierto (activa Accesibilidad para escribir '$query' automáticamente)",
+            detail = "Deep link lanzado: $searchUri ($targetPackage). TvAccessibilityService no estaba activo."
+        )
     }
 
     private fun launchDeepLinkOrApp(

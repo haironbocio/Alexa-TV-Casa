@@ -292,3 +292,54 @@ def test_smart_home_discovery_and_natural_directives_end_to_end(tmp_path: Path) 
         ("PLAY_PAUSE", {"mode": "pause"}),
         ("SET_VOLUME", {"level": "70"}),
     ]
+
+
+def test_extract_video_search_params_handles_multi_entity_alexa_payloads() -> None:
+    from api.smart_home import _extract_video_search_params
+
+    # Caso real capturado de Echo Dot: múltiples candidatos Video + MediaType TV_SHOW en Disney+
+    loki_payload = {
+        "entities": [
+            {"type": "Video", "value": "Loki"},
+            {"type": "Video", "value": "Creando Loki"},
+            {"type": "Video", "value": "Unidos: Creando Loki Temporada 2"},
+            {"type": "Video", "value": "La buena, el malo y Loki"},
+            {"type": "MediaType", "value": "TV_SHOW"},
+            {"type": "App", "value": "Disney+"},
+        ]
+    }
+    assert _extract_video_search_params(loki_payload) == ("Loki", "Disney+")
+
+    # Caso real: búsqueda de Infinity War en Disney+ con transcripción y varios candidatos
+    infinity_payload = {
+        "entities": [
+            {"type": "Video", "value": "Avengers: Endgame"},
+            {"type": "Video", "value": "Avengers: Infinity War"},
+            {"type": "MediaType", "value": "MOVIE"},
+            {"type": "App", "value": "Disney+"},
+        ],
+        "searchText": {"transcribed": "busca infinity war en disney"},
+    }
+    assert _extract_video_search_params(infinity_payload) == ("Avengers: Infinity War", "Disney+")
+
+    # Caso real YouTube: Amazon sugiere películas parecidas, pero searchText tiene lo que pidió el usuario
+    youtube_payload = {
+        "entities": [
+            {"type": "Video", "value": "La casa de empeños"},
+            {"type": "Video", "value": "La casa de la pradera"},
+            {"type": "Video", "value": "La casa de Alofoke: El after party"},
+            {"type": "App", "value": "YouTube"},
+        ],
+        "searchText": {"transcribed": "pon la casa de alofoke en youtube"},
+    }
+    assert _extract_video_search_params(youtube_payload) == ("la casa de alofoke", "YouTube")
+
+    # Caso sin entidades Video, solo franquicia/actor o búsqueda libre
+    free_payload = {
+        "entities": [
+            {"type": "MediaType", "value": "MOVIE"},
+            {"type": "App", "value": "Disney+"},
+        ],
+        "searchText": {"transcribed": "pon la película intensamente en disney plus"},
+    }
+    assert _extract_video_search_params(free_payload) == ("intensamente", "Disney+")

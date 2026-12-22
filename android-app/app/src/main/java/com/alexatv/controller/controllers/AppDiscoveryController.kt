@@ -151,6 +151,9 @@ class AppDiscoveryController(
     private fun normalizeText(input: String): String {
         val decomposed = Normalizer.normalize(input.trim().lowercase(), Normalizer.Form.NFD)
         return decomposed.replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+            .replace("_", " ")
+            .replace("+", " plus ")
+            .replace(Regex("^(?:la\\s+)?(?:app|aplicacion)\\s+(?:de\\s+)?"), "")
             .replace(Regex("\\s+"), " ")
             .trim()
     }

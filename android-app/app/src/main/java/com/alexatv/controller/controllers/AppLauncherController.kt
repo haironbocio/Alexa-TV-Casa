@@ -80,7 +80,9 @@ class AppLauncherController(
         fromBackground: Boolean,
         mediaController: MediaControlController
     ): CommandExecutionResult {
-        val targetPackage = TvAccessibilityService.lastForegroundPackage
+        val launcherPkg = appDiscovery.getCurrentLauncherPackage()
+        val targetPackage = TvAccessibilityService.activeInstance?.getCurrentForegroundPackage(launcherPkg)
+            ?: TvAccessibilityService.lastForegroundPackage
         val pausedMedia = mediaController.pauseActivePlayback(targetPackage)
         val homeResult = navigateHomeForClose(fromBackground)
 
@@ -89,6 +91,8 @@ class AppLauncherController(
         }
 
         val killed = if (!targetPackage.isNullOrBlank()) {
+            waitForBackgroundTransition()
+            TvAccessibilityService.clearLastForegroundPackageIfMatches(targetPackage)
             killBackgroundPackage(targetPackage)
         } else {
             false
@@ -140,19 +144,29 @@ class AppLauncherController(
                 detail = "Sin coincidencias instaladas para cerrar '$cleanQuery'."
             )
 
+        val launcherPkg = appDiscovery.getCurrentLauncherPackage()
+        val liveForeground = TvAccessibilityService.activeInstance?.getCurrentForegroundPackage(launcherPkg)
         val pausedMedia = mediaController.pauseActivePlayback(resolved.packageName)
-        val wasForeground = TvAccessibilityService.lastForegroundPackage == resolved.packageName
+
+        // Si la app pedida está en primer plano, o si no podemos verificar qué está en primer plano
+        // (liveForeground == null), salimos primero a Home para pasarla a segundo plano antes de cerrarla.
+        val shouldReturnHome = liveForeground == null || liveForeground == resolved.packageName
         var wentHome = false
-        if (wasForeground) {
+        if (shouldReturnHome) {
             val homeRes = navigateHomeForClose(fromBackground)
             wentHome = homeRes.success
+            if (wentHome) {
+                waitForBackgroundTransition()
+            }
         }
 
+        TvAccessibilityService.clearLastForegroundPackageIfMatches(resolved.packageName)
         val killed = killBackgroundPackage(resolved.packageName)
         val detail = buildString {
             append("Paquete: ${resolved.packageName}")
             if (pausedMedia) append(" · reproducción pausada")
             if (wentHome) append(" · retirado del primer plano (Home)")
+            else if (liveForeground != null) append(" · cerrada en segundo plano (en pantalla: $liveForeground)")
             append(" · killBackgroundProcesses=$killed")
         }
 
@@ -174,11 +188,13 @@ class AppLauncherController(
             return homeResult.copy(command = "CLOSE_ALL_APPS")
         }
 
+        waitForBackgroundTransition()
         val launcherPkg = appDiscovery.getCurrentLauncherPackage()
         val apps = appDiscovery.getInstalledLaunchableApps()
         var count = 0
         for (app in apps) {
             if (app.packageName == appContext.packageName || app.packageName == launcherPkg) continue
+            TvAccessibilityService.clearLastForegroundPackageIfMatches(app.packageName)
             if (killBackgroundPackage(app.packageName)) {
                 count++
             }
@@ -307,6 +323,10 @@ class AppLauncherController(
             return service.executeGoHome()
         }
         return goHomeViaIntent(fromBackground = fromBackground)
+    }
+
+    private fun waitForBackgroundTransition() {
+        runCatching { Thread.sleep(320L) }
     }
 
     private fun killBackgroundPackage(packageName: String): Boolean {
