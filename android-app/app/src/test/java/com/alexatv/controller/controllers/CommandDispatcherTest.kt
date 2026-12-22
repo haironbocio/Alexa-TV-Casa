@@ -110,12 +110,12 @@ class CommandDispatcherTest {
             return ok("PLAY_PAUSE")
         }
 
-        override fun fastForward(): CommandExecutionResult {
+        override fun fastForward(deltaMs: Long): CommandExecutionResult {
             calls += "fastForward"
             return ok("FAST_FORWARD")
         }
 
-        override fun rewind(): CommandExecutionResult {
+        override fun rewind(deltaMs: Long): CommandExecutionResult {
             calls += "rewind"
             return ok("REWIND")
         }

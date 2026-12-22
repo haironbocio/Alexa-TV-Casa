@@ -98,10 +98,10 @@ class Phase8VerificationTest {
         override fun playPause(mode: String) =
             CommandExecutionResult("PLAY_PAUSE", CommandStatus.OK, "Reproducción pausada")
 
-        override fun fastForward() =
+        override fun fastForward(deltaMs: Long) =
             CommandExecutionResult("FAST_FORWARD", CommandStatus.OK, "Adelantando")
 
-        override fun rewind() =
+        override fun rewind(deltaMs: Long) =
             CommandExecutionResult("REWIND", CommandStatus.OK, "Retrocediendo")
 
         override fun navigate(action: DpadAction) =

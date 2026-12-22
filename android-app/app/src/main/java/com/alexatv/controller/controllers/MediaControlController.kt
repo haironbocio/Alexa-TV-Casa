@@ -11,6 +11,9 @@ import com.alexatv.controller.model.CommandExecutionResult
 import com.alexatv.controller.model.CommandStatus
 import com.alexatv.controller.remote.AndroidTvRemoteClient
 import com.alexatv.controller.services.TvMediaNotificationListenerService
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 /**
  * Control multimedia para PLAY_PAUSE (play/pause explícito o toggle), FAST_FORWARD y REWIND:
@@ -29,7 +32,11 @@ class MediaControlController(
     private val audioManager =
         appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
+    @Volatile
+    private var pendingSeekStopTask: ScheduledFuture<*>? = null
+
     fun playPause(mode: String = "toggle"): CommandExecutionResult {
+        cancelPendingSeekStop()
         val cleanMode = mode.trim().lowercase()
         val sessionResult = tryControlViaMediaSession(cleanMode)
         if (sessionResult != null) {
@@ -88,10 +95,11 @@ class MediaControlController(
                 detail = "Enviado vía Android TV Remote v2 (KEYCODE_MEDIA_FAST_FORWARD)."
             )
         }
-        return dispatchMediaKeyFallback(
+        return dispatchTimedSeekFallback(
             command = "FAST_FORWARD",
-            keyCode = KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
-            okMessage = "Adelantando reproducción"
+            seekKeyCode = KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+            deltaMs = safeDelta,
+            okMessage = "Adelantando ${safeDelta / 1000} segundos"
         )
     }
 
@@ -112,7 +120,7 @@ class MediaControlController(
                 return CommandExecutionResult(
                     command = "REWIND",
                     status = CommandStatus.OK,
-                    message = "Retrocediendo reproducción",
+                    message = "Retrocediendo ${safeDelta / 1000} segundos",
                     detail = "Enviado a MediaSession (${active.packageName}, -${safeDelta / 1000}s)."
                 )
             }
@@ -125,10 +133,11 @@ class MediaControlController(
                 detail = "Enviado vía Android TV Remote v2 (KEYCODE_MEDIA_REWIND)."
             )
         }
-        return dispatchMediaKeyFallback(
+        return dispatchTimedSeekFallback(
             command = "REWIND",
-            keyCode = KeyEvent.KEYCODE_MEDIA_REWIND,
-            okMessage = "Retrocediendo reproducción"
+            seekKeyCode = KeyEvent.KEYCODE_MEDIA_REWIND,
+            deltaMs = safeDelta,
+            okMessage = "Retrocediendo ${safeDelta / 1000} segundos"
         )
     }
 
@@ -264,6 +273,62 @@ class MediaControlController(
         else -> "Comando reproducir/pausar enviado"
     }
 
+    /**
+     * En reproductores TV como Disney+, KEYCODE_MEDIA_FAST_FORWARD / REWIND activan avance/retroceso
+     * continuo (~18-20x) hasta recibir KEYCODE_MEDIA_PLAY. Enviamos el evento de salto y programamos
+     * automáticamente KEYCODE_MEDIA_PLAY tras el tiempo proporcional a `deltaMs` para volver a 1x.
+     */
+    private fun dispatchTimedSeekFallback(
+        command: String,
+        seekKeyCode: Int,
+        deltaMs: Long,
+        okMessage: String
+    ): CommandExecutionResult {
+        val manager = audioManager ?: return CommandExecutionResult(
+            command = command,
+            status = CommandStatus.ERROR,
+            message = "No hay controlador multimedia disponible",
+            detail = "MediaSession sin sesiones activas y AudioManager nulo."
+        )
+
+        return runCatching {
+            cancelPendingSeekStop()
+            sendMediaKeyPair(manager, seekKeyCode)
+
+            val holdMs = (deltaMs / 20L).coerceIn(350L, 4_500L)
+            pendingSeekStopTask = seekStopScheduler.schedule({
+                runCatching { sendMediaKeyPair(manager, KeyEvent.KEYCODE_MEDIA_PLAY) }
+            }, holdMs, TimeUnit.MILLISECONDS)
+
+            CommandExecutionResult(
+                command = command,
+                status = CommandStatus.OK,
+                message = okMessage,
+                detail = "Salto temporizado enviado (keycode=$seekKeyCode, pausa de avance=${holdMs}ms -> KEYCODE_MEDIA_PLAY)."
+            )
+        }.getOrElse { ex ->
+            CommandExecutionResult(
+                command = command,
+                status = CommandStatus.ERROR,
+                message = "No se pudo adelantar/retroceder la reproducción",
+                detail = ex.message ?: "Error al enviar salto multimedia"
+            )
+        }
+    }
+
+    private fun cancelPendingSeekStop() {
+        pendingSeekStopTask?.cancel(false)
+        pendingSeekStopTask = null
+    }
+
+    private fun sendMediaKeyPair(manager: AudioManager, keyCode: Int) {
+        val now = SystemClock.uptimeMillis()
+        val down = KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0)
+        val up = KeyEvent(now, now + 40, KeyEvent.ACTION_UP, keyCode, 0)
+        manager.dispatchMediaKeyEvent(down)
+        manager.dispatchMediaKeyEvent(up)
+    }
+
     private fun dispatchMediaKeyFallback(
         command: String,
         keyCode: Int,
@@ -277,11 +342,7 @@ class MediaControlController(
         )
 
         return runCatching {
-            val now = SystemClock.uptimeMillis()
-            val down = KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0)
-            val up = KeyEvent(now, now + 40, KeyEvent.ACTION_UP, keyCode, 0)
-            manager.dispatchMediaKeyEvent(down)
-            manager.dispatchMediaKeyEvent(up)
+            sendMediaKeyPair(manager, keyCode)
 
             CommandExecutionResult(
                 command = command,
@@ -297,5 +358,9 @@ class MediaControlController(
                 detail = ex.message ?: "Error al enviar evento multimedia"
             )
         }
+    }
+
+    companion object {
+        private val seekStopScheduler = Executors.newSingleThreadScheduledExecutor()
     }
 }

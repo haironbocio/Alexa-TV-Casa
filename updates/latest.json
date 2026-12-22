@@ -1,9 +1,9 @@
 {
-    "version_code":  10,
-    "version_name":  "2.1.1",
-    "apk_url":  "https://github.com/haironbocio/Alexa-TV-Casa/releases/download/v2.1.1/alexa-tv-controller-2.1.1.apk",
-    "sha256":  "aae44a461378d5b8af243647561930ef0a884f25d6fdb0b9bb9cd85ba6569d3f",
-    "changelog":  "v2.1.1: Control completo de reproduccion multimedia (Pausa, Reproducir/Continuar, Detener, Siguiente, Anterior, Reiniciar y SeekController con MediaSession activa en cualquier app abierta: YouTube, Disney+, Netflix, Prime Video, Spotify) y limpieza avanzada de busquedas por voz.",
+    "version_code":  11,
+    "version_name":  "2.1.2",
+    "apk_url":  "https://github.com/haironbocio/Alexa-TV-Casa/releases/download/v2.1.2/alexa-tv-controller-2.1.2.apk",
+    "sha256":  "da3f7b1f26c31d791246877ec66ba8d7fd3b983f756d976b82c4df0a96b08157",
+    "changelog":  "v2.1.2: Salto de adelanto/retroceso controlado (regresa automaticamente a reproduccion 1x tras el tiempo pedido, evitando avance rapido infinito en Disney+ y apps TV) y nombres amigables para multiples televisores en Alexa Smart Home.",
     "mandatory":  false,
-    "published_at":  "2026-12-22T21:29:46Z"
+    "published_at":  "2026-12-22T21:49:24Z"
 }

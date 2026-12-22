@@ -415,13 +415,23 @@ async def alexa_smart_home_endpoint(
         devices = device_store.list_devices()
         endpoints: list[dict[str, Any]] = []
         if devices:
+            generic_names = {"", "adt-3", "tvr3 box s", "tv box", "smart tv pro", "android tv"}
             for idx, dev in enumerate(devices):
-                friendly = (
-                    settings.smart_home_device_name
-                    if len(devices) == 1
-                    else dev.get("device_name") or f"TV Box {idx + 1}"
-                )
-                desc = f"Android TV Box ({dev.get('device_name', 'TV Box')}) controlado por Alexa TV Controller"
+                raw_name = str(dev.get("device_name") or "").strip()
+                if len(devices) == 1:
+                    friendly = (
+                        raw_name
+                        if raw_name.lower() not in generic_names
+                        else settings.smart_home_device_name
+                    )
+                else:
+                    if raw_name.lower() not in generic_names:
+                        friendly = raw_name
+                    elif idx == 0:
+                        friendly = settings.smart_home_device_name
+                    else:
+                        friendly = f"Televisor {idx + 1}"
+                desc = f"Android TV ({raw_name or 'TV'}) controlado por Alexa TV Controller"
                 endpoints.append(_build_discovery_endpoint(dev["device_id"], friendly, desc))
         else:
             endpoints.append(

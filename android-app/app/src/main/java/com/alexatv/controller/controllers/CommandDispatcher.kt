@@ -29,8 +29,8 @@ interface TvCommandHandlers {
     fun setVolume(percent: Int): CommandExecutionResult
     fun mute(explicitMute: Boolean? = null): CommandExecutionResult
     fun playPause(mode: String = "toggle"): CommandExecutionResult
-    fun fastForward(): CommandExecutionResult
-    fun rewind(): CommandExecutionResult
+    fun fastForward(deltaMs: Long = 30_000L): CommandExecutionResult
+    fun rewind(deltaMs: Long = 30_000L): CommandExecutionResult
     fun navigate(action: DpadAction): CommandExecutionResult
     fun powerOff(): CommandExecutionResult
 }
@@ -100,9 +100,9 @@ class AndroidTvCommandHandlers(
 
     override fun playPause(mode: String): CommandExecutionResult = mediaController.playPause(mode)
 
-    override fun fastForward(): CommandExecutionResult = mediaController.fastForward()
+    override fun fastForward(deltaMs: Long): CommandExecutionResult = mediaController.fastForward(deltaMs)
 
-    override fun rewind(): CommandExecutionResult = mediaController.rewind()
+    override fun rewind(deltaMs: Long): CommandExecutionResult = mediaController.rewind(deltaMs)
 
     override fun navigate(action: DpadAction): CommandExecutionResult =
         navigationAndPower.navigate(action)
@@ -203,8 +203,8 @@ class CommandDispatcher(
                 handlers.mute(explicit)
             }
             TvCommand.PLAY_PAUSE -> handlers.playPause(payload["mode"] ?: "toggle")
-            TvCommand.FAST_FORWARD -> handlers.fastForward()
-            TvCommand.REWIND -> handlers.rewind()
+            TvCommand.FAST_FORWARD -> handlers.fastForward(payload["delta_ms"]?.toLongOrNull() ?: 30_000L)
+            TvCommand.REWIND -> handlers.rewind(payload["delta_ms"]?.toLongOrNull() ?: 30_000L)
             TvCommand.NAVIGATE_UP -> handlers.navigate(DpadAction.UP)
             TvCommand.NAVIGATE_DOWN -> handlers.navigate(DpadAction.DOWN)
             TvCommand.NAVIGATE_LEFT -> handlers.navigate(DpadAction.LEFT)
